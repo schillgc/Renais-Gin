@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-dependencies-\${{ github.ref }}
+  group: full-dependencies-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
