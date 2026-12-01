@@ -33,16 +33,23 @@ jobs:
       run:
         working-directory: renais_gin
     env:
-      DJANGO_SECRET_KEY: ci-only-deployment-check-key-long-enough-for-django-security-validation
       DJANGO_DEBUG: "true"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Generate ephemeral CI signing key
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          import secrets
+          print(f"DJANGO_SECRET_KEY={secrets.token_urlsafe(64)}")
+          PY
       - name: Build focused dependency set from project requirements
         run: |
           python - <<'PY'
