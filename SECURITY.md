@@ -24,7 +24,7 @@ The Django application requires a non-empty `DJANGO_SECRET_KEY` of at least 50 c
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Optional comma-separated trusted origins for deployments that need them. |
 | `DJANGO_DB_*` | SQLite is permitted only with `DJANGO_DEBUG=true`. Non-debug deployments must select `postgresql`/`postgres`, provide database name, user, password, and host, and verify the server certificate with `verify-ca` or `verify-full` (default `verify-full`). `DJANGO_DB_SSLROOTCERT` may specify the provider CA bundle. |
 | `DJANGO_TRUST_PROXY` | Defaults to false. Set true only when a trusted reverse proxy controls `X-Forwarded-Proto`. |
-| `DJANGO_HSTS_SECONDS` | Defaults to 0 until the production domain and HTTPS are verified. |
+| `DJANGO_HSTS_SECONDS` | Defaults to 0 until the production domain and HTTPS are verified; must be a non-negative integer. |
 | `DJANGO_HSTS_INCLUDE_SUBDOMAINS` | Defaults to false; enable only after every covered subdomain is HTTPS-ready. |
 | `DJANGO_HSTS_PRELOAD` | Defaults to false; do not enable without a deliberate domain-wide preload review. |
 
