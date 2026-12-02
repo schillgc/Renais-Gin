@@ -352,6 +352,7 @@ def view_static_pdf(request, pdf_name):
 
 
 @login_required
+@require_http_methods(["POST"])
 def generate_impact_report(request, pledge_id=None):
     """Generate a PDF impact report"""
     from reportlab.lib.pagesizes import letter
