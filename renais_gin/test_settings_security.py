@@ -285,6 +285,33 @@ class SettingsSecurityContractTests(TestCase):
             {"sslmode": "verify-ca"},
         )
 
+    def test_hsts_max_age_accepts_only_nonnegative_integer_values(self):
+        base = {
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "app.example.test",
+        }
+
+        default_settings = self.load_settings(base)
+        self.assertEqual(default_settings.SECURE_HSTS_SECONDS, 0)
+
+        for value, expected in (("0", 0), ("31536000", 31536000), (" 15 ", 15)):
+            with self.subTest(valid_value=value):
+                settings = self.load_settings({
+                    **base,
+                    "DJANGO_HSTS_SECONDS": value,
+                })
+                self.assertEqual(settings.SECURE_HSTS_SECONDS, expected)
+
+        for value in ("not-an-integer", "-1", "-31536000", ""):
+            with self.subTest(invalid_value=value), self.assertRaisesRegex(
+                ImproperlyConfigured,
+                "DJANGO_HSTS_SECONDS must be a non-negative integer",
+            ):
+                self.load_settings({
+                    **base,
+                    "DJANGO_HSTS_SECONDS": value,
+                })
+
     def test_hsts_and_proxy_trust_are_opt_in_but_baseline_headers_are_enabled(self):
         settings = self.load_settings({
             "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
