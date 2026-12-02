@@ -1,6 +1,7 @@
 import os
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.contrib import messages
@@ -29,6 +30,11 @@ from .models import (
     UserPDFDocument,
 )
 from .services import KarmaValidationService, MovementMetricsService, PersonalizationService
+
+
+def _escape_reportlab_text(value):
+    """Treat user-controlled content as plain text in ReportLab Paragraphs."""
+    return escape(str(value))
 
 
 @login_required
@@ -372,14 +378,14 @@ def generate_impact_report(request, pledge_id=None):
     story.append(Spacer(1, 12))
 
     if pledge:
-        story.append(Paragraph(f"Pledge: {pledge.pledge_text}", styles['BodyText']))
+        story.append(Paragraph(f"Pledge: {_escape_reportlab_text(pledge.pledge_text)}", styles['BodyText']))
         story.append(Spacer(1, 12))
-        story.append(Paragraph(f"Impact Plan: {pledge.impact_plan}", styles['BodyText']))
+        story.append(Paragraph(f"Impact Plan: {_escape_reportlab_text(pledge.impact_plan)}", styles['BodyText']))
     else:
         # Generate a general user report
         user_pledges = KarmaPledge.objects.filter(user=request.user)
         profile = getattr(request.user, 'userprofile', None)
-        story.append(Paragraph(f"User: {request.user.username}", styles['BodyText']))
+        story.append(Paragraph(f"User: {_escape_reportlab_text(request.user.username)}", styles['BodyText']))
         story.append(Paragraph(f"Total Pledges: {user_pledges.count()}", styles['BodyText']))
         karma_score = profile.karma_score if profile else 0.0
         story.append(Paragraph(f"Karma Score: {karma_score}", styles['BodyText']))
