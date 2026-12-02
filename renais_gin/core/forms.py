@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth.forms import UserCreationForm
 
 from .models import Bottle, CommunityCircle, KarmaPledge, UserPDFDocument
 
@@ -94,3 +95,12 @@ class PDFUploadForm(forms.ModelForm):
                 raise forms.ValidationError("The uploaded file is not a valid PDF.")
 
         return pdf_file
+
+
+class SignupForm(UserCreationForm):
+    """Keep Django's native password widgets while applying the site form style."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-control")
