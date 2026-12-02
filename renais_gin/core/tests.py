@@ -16,6 +16,7 @@ from .models import (
     PledgeVote,
 )
 from .views import _escape_reportlab_text
+from .services import PersonalizationService
 
 
 User = get_user_model()
@@ -343,3 +344,43 @@ class SignupPasswordRenderingTests(TestCase):
         self.assertNotIn(f'value="{submitted_password}"', rendered)
         self.assertNotIn(f"value='{submitted_password}'", rendered)
 
+
+
+class PersonalizationServiceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="personalization-user",
+            password="test-only-password",
+        )
+        self.profile = self.user.userprofile
+
+    def test_non_object_preferences_do_not_break_dashboard_recommendations(self):
+        self.profile.preferences = ["not", "a", "mapping"]
+        self.profile.save(update_fields=["preferences"])
+
+        recommendations = PersonalizationService.generate_recommendations(self.user)
+
+        self.assertEqual(recommendations, [])
+
+    def test_invalid_scores_are_ignored_and_confidence_is_bounded(self):
+        self.profile.preferences = {
+            "preferred_causes": {
+                "Community": 8,
+                "Education": 6.5,
+                "Above range": 12,
+                "Negative": -1,
+                "Boolean": True,
+                "Text": "9",
+                "Nested": {"score": 10},
+                "Blank cause": " ",
+            }
+        }
+        self.profile.save(update_fields=["preferences"])
+
+        recommendations = PersonalizationService.generate_recommendations(self.user)
+
+        self.assertEqual(
+            [(item["value"], item["confidence"]) for item in recommendations],
+            [("Above range", 1.0), ("Community", 0.8), ("Education", 0.65)],
+        )
+        self.assertTrue(all(0.0 <= item["confidence"] <= 1.0 for item in recommendations))
