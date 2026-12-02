@@ -304,6 +304,23 @@ class PDFReportEscapingTests(TestCase):
         self.assertEqual(response.status_code, 405)
         self.assertEqual(GeneratedReport.objects.count(), 0)
 
+    def test_general_report_returns_pdf_without_retaining_an_ownerless_copy(self):
+        user = User.objects.create_user(
+            username="general-report-user",
+            password="test-only-password",
+        )
+        self.client.force_login(user)
+
+        response = self.client.post(reverse("core:generate_report"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(
+            response["Content-Disposition"],
+            'attachment; filename="renais_impact_report.pdf"',
+        )
+        self.assertEqual(GeneratedReport.objects.count(), 0)
+
 
 class SignupPasswordRenderingTests(TestCase):
     def test_invalid_signup_does_not_repopulate_password_input_values(self):
