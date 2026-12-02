@@ -11,10 +11,8 @@
                     {% for field in form %}
                     <div class="mb-3">
                         <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        <input type="{% if 'password' in field.name %}password{% else %}text{% endif %}"
-                               name="{{ field.html_name }}" id="{{ field.id_for_label }}"
-                               class="form-control" value="{{ field.value|default:'' }}" {% if field.field.required %}required{% endif %}>
-                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
                         {% for error in field.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
                     </div>
                     {% endfor %}
