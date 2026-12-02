@@ -7,7 +7,14 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .forms import PDFUploadForm, PledgeSubmissionForm
-from .models import Bottle, CommunityCircle, KarmaPledge, MovementMetrics, PledgeVote
+from .models import (
+    Bottle,
+    CommunityCircle,
+    GeneratedReport,
+    KarmaPledge,
+    MovementMetrics,
+    PledgeVote,
+)
 from .views import _escape_reportlab_text
 
 
@@ -283,3 +290,16 @@ class PDFReportEscapingTests(TestCase):
 
     def test_non_string_report_values_are_safely_converted(self):
         self.assertEqual(_escape_reportlab_text(12345), "12345")
+
+
+    def test_report_generation_rejects_get_without_creating_records(self):
+        user = User.objects.create_user(
+            username="report-get-user",
+            password="test-only-password",
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("core:generate_report"))
+
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(GeneratedReport.objects.count(), 0)
