@@ -6,7 +6,6 @@ from xml.sax.saxutils import escape
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -19,6 +18,7 @@ from .forms import (
     CommunityCircleForm,
     PDFUploadForm,
     PledgeSubmissionForm,
+    SignupForm,
 )
 from .models import (
     Bottle,
@@ -210,7 +210,7 @@ def validate_pledge(request, pledge_id):
 def signup(request):
     if request.user.is_authenticated:
         return redirect('core:dashboard')
-    form = UserCreationForm(request.POST or None)
+    form = SignupForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         form.save()
         messages.success(request, 'Account created. Sign in to continue.')
