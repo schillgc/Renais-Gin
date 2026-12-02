@@ -1,5 +1,6 @@
 from collections import defaultdict
 from datetime import timedelta
+import math
 
 from django.contrib.auth.models import User
 from django.db.models import Count
@@ -96,15 +97,37 @@ class PersonalizationService:
         recommendations = []
 
         # Recommend causes based on preferences
-        preferred_causes = profile.preferences.get('preferred_causes', {})
-        if isinstance(preferred_causes, dict):
-            top_causes = sorted(preferred_causes.items(), key=lambda item: item[1], reverse=True)[:3]
+        preferences = profile.preferences
+        if not isinstance(preferences, dict):
+            return recommendations
 
+        preferred_causes = preferences.get('preferred_causes', {})
+        if isinstance(preferred_causes, dict):
+            valid_causes = []
+            for cause, score in preferred_causes.items():
+                if (
+                    not isinstance(cause, str)
+                    or not cause.strip()
+                    or isinstance(score, bool)
+                    or not isinstance(score, (int, float))
+                ):
+                    continue
+                try:
+                    numeric_score = float(score)
+                except (OverflowError, TypeError, ValueError):
+                    continue
+                if not math.isfinite(numeric_score) or numeric_score < 0:
+                    continue
+                valid_causes.append((cause.strip(), min(numeric_score, 10.0)))
+
+            top_causes = sorted(
+                valid_causes, key=lambda item: item[1], reverse=True
+            )[:3]
             for cause, score in top_causes:
                 recommendations.append({
                     'type': 'cause',
                     'value': cause,
-                    'confidence': min(score / 10.0, 1.0)
+                    'confidence': score / 10.0,
                 })
 
         return recommendations
