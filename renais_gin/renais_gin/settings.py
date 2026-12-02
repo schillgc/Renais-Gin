@@ -23,6 +23,26 @@ def env_bool(name, default=False):
     raise ImproperlyConfigured(f"{name} must be a boolean value")
 
 
+def env_nonnegative_int(name, default=0):
+    """Parse a non-negative integer setting and fail closed on invalid input."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+
+    try:
+        parsed = int(value.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(
+            f"{name} must be a non-negative integer."
+        ) from exc
+
+    if parsed < 0:
+        raise ImproperlyConfigured(
+            f"{name} must be a non-negative integer."
+        )
+    return parsed
+
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY or not SECRET_KEY.strip():
     raise ImproperlyConfigured(
@@ -221,7 +241,7 @@ SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 # Enable HSTS only after the production domain and every covered subdomain
 # are verified to serve HTTPS. Do not opt into browser preload by default.
-SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+SECURE_HSTS_SECONDS = env_nonnegative_int("DJANGO_HSTS_SECONDS", 0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_INCLUDE_SUBDOMAINS", False)
 SECURE_HSTS_PRELOAD = env_bool("DJANGO_HSTS_PRELOAD", False)
 
