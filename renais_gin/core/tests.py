@@ -303,3 +303,26 @@ class PDFReportEscapingTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
         self.assertEqual(GeneratedReport.objects.count(), 0)
+
+
+class SignupPasswordRenderingTests(TestCase):
+    def test_invalid_signup_does_not_repopulate_password_input_values(self):
+        submitted_password = "short"
+        response = self.client.post(
+            reverse("core:signup"),
+            {
+                "username": "signup-regression-user",
+                "password1": submitted_password,
+                "password2": submitted_password,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        rendered = response.content.decode("utf-8")
+        self.assertIn('name="password1"', rendered)
+        self.assertIn('name="password2"', rendered)
+        self.assertIn('type="password"', rendered)
+        self.assertIn('class="form-control"', rendered)
+        self.assertNotIn(f'value="{submitted_password}"', rendered)
+        self.assertNotIn(f"value='{submitted_password}'", rendered)
+
