@@ -1,9 +1,12 @@
 from datetime import date
+from io import StringIO
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .forms import PDFUploadForm, PledgeSubmissionForm
@@ -116,6 +119,42 @@ class PledgeReviewIntegrityTests(TestCase):
         self.assertEqual(response.json()["last_updated"], None)
         self.assertEqual(MovementMetrics.objects.count(), 0)
 
+    def test_dashboard_reflects_current_metrics_without_a_stored_snapshot(self):
+        self.author.userprofile.country = "France"
+        self.author.userprofile.save(update_fields=["country"])
+        KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-METRICS",
+            user=self.author,
+            bottle=self.bottle,
+            pledge_text="A test pledge",
+            impact_plan="A test plan",
+            status="approved",
+            rebate_processed=True,
+        )
+        self.client.force_login(self.author)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        metrics = response.context["metrics"]
+        self.assertEqual(metrics["total_pledges"], 1)
+        self.assertEqual(metrics["total_rebates"], 1)
+        self.assertEqual(metrics["community_size"], 5)
+        self.assertEqual(metrics["impact_stories"], 1)
+        self.assertEqual(metrics["global_reach"], {"France": 1})
+        self.assertEqual(MovementMetrics.objects.count(), 0)
+
+    def test_dashboard_displays_current_metrics_without_creating_a_record(self):
+        self.client.force_login(self.author)
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["metrics"]["community_size"], 5)
+        self.assertEqual(response.context["metrics"]["total_pledges"], 0)
+        self.assertEqual(response.context["metrics"]["impact_stories"], 0)
+        self.assertEqual(response.context["metrics"]["global_reach"], {})
+        self.assertEqual(MovementMetrics.objects.count(), 0)
+
     def test_public_metrics_endpoint_rejects_post(self):
         response = self.client.post(reverse("core:api_metrics"), {"refresh": True})
 
@@ -138,6 +177,24 @@ class PledgeReviewIntegrityTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertFalse(KarmaPledge.objects.exists())
+
+    def test_short_pledge_fields_are_rejected_by_the_django_view(self):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+            {"pledge_text": "Too short", "impact_plan": "Also too short"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["form"].errors["pledge_text"][0],
+            "Describe your pledge in at least 20 characters.",
+        )
+        self.assertEqual(
+            response.context["form"].errors["impact_plan"][0],
+            "Describe your impact plan in at least 20 characters.",
+        )
         self.assertFalse(KarmaPledge.objects.exists())
 
     def test_pledge_form_enforces_server_side_character_limits(self):
@@ -384,3 +441,105 @@ class PersonalizationServiceTests(TestCase):
             [("Above range", 1.0), ("Community", 0.8), ("Education", 0.65)],
         )
         self.assertTrue(all(0.0 <= item["confidence"] <= 1.0 for item in recommendations))
+
+
+class AddTestBottlesCommandTests(TestCase):
+    @override_settings(DEBUG=True)
+    def test_command_is_safe_deterministic_and_idempotent(self):
+        output = StringIO()
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                call_command("add_test_bottles", count=4, stdout=output)
+                call_command("add_test_bottles", count=4, stdout=output)
+
+        user = User.objects.get(username="test_user")
+        bottles = Bottle.objects.filter(bottle_id__startswith="TEST_")
+        self.assertEqual(bottles.count(), 4)
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(
+            bottles.filter(registered=True, registered_to=user).count(),
+            2,
+        )
+        self.assertEqual(
+            bottles.filter(registered=False, registered_to__isnull=True).count(),
+            2,
+        )
+        self.assertEqual(
+            bottles.filter(registered=True, registered_to__isnull=True).count(),
+            0,
+        )
+        self.assertIn("skipped 0 existing IDs", output.getvalue())
+        self.assertIn("skipped 4 existing IDs", output.getvalue())
+
+    def test_command_rejects_negative_counts_without_side_effects(self):
+        with self.assertRaises(CommandError):
+            call_command("add_test_bottles", count=-1)
+
+        self.assertFalse(User.objects.filter(username="test_user").exists())
+        self.assertFalse(Bottle.objects.exists())
+
+    @override_settings(DEBUG=True)
+    def test_zero_count_does_not_create_a_test_account(self):
+        call_command("add_test_bottles", count=0, stdout=StringIO())
+
+        self.assertFalse(User.objects.filter(username="test_user").exists())
+        self.assertFalse(Bottle.objects.exists())
+
+    @override_settings(DEBUG=True)
+    def test_command_disables_legacy_plaintext_test_password(self):
+        legacy_user = User.objects.create(
+            username="test_user",
+            email="test@renaisgin.com",
+            password="testpassword123",
+        )
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                call_command("add_test_bottles", count=1, stdout=StringIO())
+
+        legacy_user.refresh_from_db()
+        self.assertFalse(legacy_user.has_usable_password())
+
+    @override_settings(DEBUG=False)
+    def test_command_refuses_to_seed_when_debug_is_disabled(self):
+        with self.assertRaises(CommandError):
+            call_command("add_test_bottles", count=1)
+
+        self.assertFalse(User.objects.filter(username="test_user").exists())
+        self.assertFalse(Bottle.objects.exists())
+
+
+class MetricsManagementCommandTests(TestCase):
+    def test_metrics_commands_refresh_the_stored_snapshot(self):
+        user = User.objects.create_user(
+            username="metrics-command-user",
+            password="test-only-password",
+        )
+        user.userprofile.country = "France"
+        user.userprofile.save(update_fields=["country"])
+        bottle = Bottle.objects.create(
+            bottle_id="METRICS-COMMAND-BOTTLE",
+            batch_id="METRICS-COMMAND-BATCH",
+            production_date=date(2026, 1, 1),
+            terroir_data={"region": "test"},
+            registered=True,
+            registered_to=user,
+        )
+        KarmaPledge.objects.create(
+            submission_id="METRICS-COMMAND-PLEDGE",
+            user=user,
+            bottle=bottle,
+            pledge_text="A metrics test pledge",
+            impact_plan="A metrics test plan",
+            status="approved",
+            rebate_processed=True,
+        )
+
+        call_command("refresh_metrics", stdout=StringIO())
+        call_command("initialize_ecosystem", stdout=StringIO())
+
+        metrics = MovementMetrics.objects.get(pk=1)
+        self.assertEqual(metrics.total_pledges, 1)
+        self.assertEqual(metrics.total_rebates, 1)
+        self.assertEqual(metrics.community_size, 1)
+        self.assertEqual(metrics.impact_stories, 1)
+        self.assertEqual(metrics.global_reach, {"France": 1})

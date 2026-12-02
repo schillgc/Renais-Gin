@@ -32,9 +32,6 @@ class Bottle(models.Model):
     registration_date = models.DateTimeField(null=True, blank=True)
     qr_code = models.ImageField(upload_to='qr_codes/', null=True, blank=True)
 
-    def __str__(self):
-        return f"Bottle {self.bottle_id}"
-
     def generate_qr_code(self):
         bottle_data = {
             'bottle_id': self.bottle_id,

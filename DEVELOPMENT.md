@@ -100,9 +100,9 @@ The GitHub Actions workflows run these test groups on changes to `master` and pu
 
 ## Test data and management commands
 
-- `python manage.py refresh_metrics` recalculates and stores the aggregate metrics snapshot. The public metrics endpoint only reads that snapshot.
-- `python manage.py add_test_bottles --count 10` creates synthetic bottle records and a fixed `test_user` account. **Use this command only with a disposable local database.** Do not run it against shared, staging, or production data.
-- `python manage.py initialize_ecosystem` also refreshes stored metrics; its legacy output mentions an AI ecosystem, but the command does not initialize or call an AI service.
+- The dashboard calculates current aggregate metrics without writing on page reads. `python manage.py refresh_metrics` recalculates and stores the aggregate snapshot; the public metrics endpoint only reads that stored snapshot.
+- `python manage.py add_test_bottles --count 10` creates deterministic synthetic bottle records and a `test_user` account with an unusable password. It runs only with `DJANGO_DEBUG=true` and SQLite, skips existing bottle IDs, and rejects negative counts. **Use it only with a disposable local database.**
+- `python manage.py initialize_ecosystem` refreshes the stored movement metrics snapshot; it does not initialize or call an AI service.
 
 ## Database changes
 

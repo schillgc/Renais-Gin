@@ -11,17 +11,6 @@ User = get_user_model()
 
 @receiver(post_save, sender=User)
 def create_user_profile(sender, instance, created, **kwargs):
-    """
-    Automatically create UserProfile when User is created.
-    """
+    """Create a profile when a new user is created."""
     if created:
         UserProfile.objects.create(user=instance)
-
-
-@receiver(post_save, sender=User)
-def save_user_profile(sender, instance, **kwargs):
-    """
-    Save UserProfile when User is saved.
-    """
-    if hasattr(instance, 'userprofile'):
-        instance.userprofile.save()

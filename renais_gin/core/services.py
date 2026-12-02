@@ -3,7 +3,7 @@ from datetime import timedelta
 import math
 
 from django.contrib.auth.models import User
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import KarmaPledge, MovementMetrics, UserProfile
@@ -137,22 +137,36 @@ class MovementMetricsService:
     """Service for tracking and updating movement metrics"""
 
     @staticmethod
+    def get_current_metrics():
+        """Calculate current aggregate values without writing a snapshot."""
+        pledge_counts = KarmaPledge.objects.aggregate(
+            total_pledges=Count("pk"),
+            total_rebates=Count("pk", filter=Q(rebate_processed=True)),
+            impact_stories=Count("pk", filter=Q(status="approved")),
+        )
+        global_reach = {
+            entry["country"]: entry["count"]
+            for entry in UserProfile.objects.exclude(country="").values("country").annotate(
+                count=Count("pk")
+            )
+        }
+
+        return {
+            **pledge_counts,
+            "community_size": UserProfile.objects.count(),
+            "global_reach": global_reach,
+        }
+
+    @staticmethod
     def update_metrics():
-        """Update all movement metrics"""
-        metrics, created = MovementMetrics.objects.get_or_create(pk=1)
-
-        metrics.total_pledges = KarmaPledge.objects.count()
-        metrics.total_rebates = KarmaPledge.objects.filter(rebate_processed=True).count()
-        metrics.community_size = UserProfile.objects.count()
-        metrics.impact_stories = KarmaPledge.objects.filter(status='approved').count()
-
-        # Calculate global reach
-        global_reach = defaultdict(int)
-        for profile in UserProfile.objects.all():
-            if profile.country:
-                global_reach[profile.country] += 1
-
-        metrics.global_reach = dict(global_reach)
+        """Persist a snapshot of current movement metrics."""
+        metrics, _ = MovementMetrics.objects.get_or_create(pk=1)
+        current_metrics = MovementMetricsService.get_current_metrics()
+        metrics.total_pledges = current_metrics["total_pledges"]
+        metrics.total_rebates = current_metrics["total_rebates"]
+        metrics.community_size = current_metrics["community_size"]
+        metrics.impact_stories = current_metrics["impact_stories"]
+        metrics.global_reach = current_metrics["global_reach"]
         metrics.save()
 
         return metrics
