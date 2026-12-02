@@ -398,20 +398,16 @@ def generate_impact_report(request, pledge_id=None):
     # present the option to save the file
     buffer.seek(0)
 
-    # Create a GeneratedReport record
+    # Retain only pledge reports, which have an owner relation used by the
+    # download endpoint. General reports are returned directly and not stored
+    # as ownerless files that cannot be re-downloaded or privacy-scoped.
     if pledge:
-        title = f"Impact Report for Pledge {pledge.submission_id}"
-    else:
-        title = f"Impact Report for {request.user.username}"
-
-    report = GeneratedReport.objects.create(
-        report_type='impact',
-        title=title,
-        related_pledge=pledge
-    )
-
-    # Save the PDF to the report
-    report.pdf_file.save(f'report_{report.id}.pdf', ContentFile(buffer.getvalue()))
+        report = GeneratedReport.objects.create(
+            report_type='impact',
+            title=f"Impact Report for Pledge {pledge.submission_id}",
+            related_pledge=pledge,
+        )
+        report.pdf_file.save(f'report_{report.id}.pdf', ContentFile(buffer.getvalue()))
 
     # Return the PDF as a response
     response = HttpResponse(content_type='application/pdf')
