@@ -4,24 +4,40 @@
 [![Django 6.1.3](https://img.shields.io/badge/django-6.1.3-green)](https://www.djangoproject.com/)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](https://www.gnu.org/licenses/agpl-3.0.html)
 
-Renais Gin is a Django prototype for registering bottle records, submitting sustainability pledges, reviewing pledges as a community, and viewing stored aggregate metrics. It is not a production verification or payments platform: submitted claims and product data are not independently verified, and the application does not call an AI model, write to a blockchain, or issue rebates.
+Renais Gin is a Django prototype for registering bottle records, submitting sustainability pledges, reviewing pledges as a community, and viewing aggregate metrics. It is not a production verification or payments platform: submitted claims and product data are not independently verified. Optional pledge-writing suggestions can use a locally configured Ollama service or Cloudflare Workers AI; this feature is disabled by default and does not approve claims, verify impact, or issue rebates. The application does not write to a blockchain.
 
 ## GitHub Pages demo
 
 [Try the interactive browser demo](https://schillgc.github.io/Renais-Gin/). It demonstrates the bottle and pledge flow using static HTML, CSS, and JavaScript. It does not connect to Django, send form data to a server, create real accounts or reviews, or persist data; refreshing the page resets the demo.
 
-The Django application still requires a Python host and database. GitHub Pages cannot run Django. See [Quick start](#quick-start) to run the application locally.
+The Django application still requires a Python host and database. GitHub Pages cannot run Django; its static demo remains AI-free and does not transmit or persist form data. See [Quick start](#quick-start) to run the application locally.
 
 ## What the prototype does
 
 - **Bottle records:** Stores a bottle ID, batch, production date, and supplied terroir data. A QR image can be generated from those fields; it does not prove a bottle's authenticity or sourcing.
 - **Pledges:** An authenticated user can submit one pledge per bottle registered to their account. A deterministic text heuristic may reject a submission; otherwise, it enters community review. The heuristic is not AI and does not approve claims.
+- **Optional pledge coach:** If an operator configures a provider, an authenticated user may explicitly send a draft for writing suggestions. This app does not store prompts or outputs; only provider, feature, account, request time, and short-lived aggregate quota counters are retained for rate limiting. AI output is displayed as plain text and has no effect on pledge status.
 - **Community review:** Authenticated accounts other than the pledge author may vote once per pledge. Three positive votes approve it; three negative votes reject it. Account uniqueness is not real-world identity verification.
 - **Community circles:** Authenticated users can create, join, and leave circles. A circle leader cannot leave while they remain its leader.
 - **PDFs and reports:** Users can upload PDFs and download their own files. Impact reports are generated from application records; neither uploads nor reported impacts are independently verified.
 - **Movement metrics:** the Django dashboard calculates current aggregates without writing on page reads. `GET /api/metrics/` returns the last stored snapshot without recalculating it; run the `refresh_metrics` management command to update that snapshot.
 
 The metrics are database aggregates, not independently audited impact results. In particular, the `total_rebates` field counts records marked as processed; it does not represent payments made by this prototype. The `impact_stories` field counts approved pledges, not verified stories.
+
+## Optional AI and scheduled maintenance
+
+AI is off unless `AI_PROVIDER` is explicitly set. For local inference, install Ollama, download a model whose license suits your use, and set `AI_PROVIDER=ollama`; `AI_OLLAMA_BASE_URL` and `AI_OLLAMA_MODEL` configure its endpoint and model. The default endpoint is loopback-only HTTP. Remote Ollama endpoints must use HTTPS. For hosted inference, set `AI_PROVIDER=cloudflare` and provide `AI_CLOUDFLARE_ACCOUNT_ID` and `AI_CLOUDFLARE_API_TOKEN` through the host's secret manager. Cloudflare receives the draft text; review current provider terms, quotas, and account billing controls before enabling it. This project cannot guarantee that hosted usage stays within a provider's free allowance.
+
+The coach requires an authenticated user, a POST request protected by Django CSRF, explicit consent on each request, bounded inputs, and per-account/provider rate limits (up to 10 requests per configured provider per day). It only returns writing suggestions; do not treat them as verification or a decision. A configured provider may process submitted text under its own terms, so users are warned not to include sensitive personal information. The app does not fall back to another provider.
+
+Optional Celery beat jobs refresh the stored movement-metrics snapshot hourly and delete AI rate-limit metadata older than 30 days. Install the pinned optional packages with `python -m pip install "celery==5.5.3" "redis==8.1.0"`. Jobs run only when an operator starts Redis, a Celery worker, and Celery beat; starting the Django app alone does not run background jobs. Set `CELERY_BROKER_URL` if Redis is not at its local default. Example commands from `renais_gin/`:
+
+```bash
+celery -A renais_gin worker --loglevel=INFO
+celery -A renais_gin beat --loglevel=INFO
+```
+
+On Windows, use `celery -A renais_gin worker --pool=solo --loglevel=INFO`. These tasks do not call AI or send user communications.
 
 ## Quick start
 
@@ -38,13 +54,13 @@ The application and its domain tests use Python 3.12. Local SQLite is available 
    .\.venv\Scripts\Activate.ps1
    ```
 
-2. Install the small runtime used by the app's domain-test workflow:
+2. Install the small runtime for the Django application:
 
    ```bash
    python -m pip install "Django==6.1.3" "Pillow==13.0.0" "qrcode==8.2"
    ```
 
-   PDF report generation also requires `reportlab` (`python -m pip install "reportlab==4.4.4"`). The full `requirements.txt` includes additional, resource-intensive packages for integrations that are not active features of this prototype.
+   PDF report generation requires `reportlab` (`python -m pip install "reportlab==4.4.4"`). The full `requirements.txt` includes additional, resource-intensive packages for integrations that are not active features of this prototype.
 
 3. Configure local settings in the same shell:
 
@@ -83,6 +99,7 @@ The settings module reads environment variables directly; it does not load a `.e
 | `/` | Authenticated | View the user's bottles, pledges, and circles |
 | `/register-bottle/` | Authenticated | Register an existing, unregistered bottle record |
 | `/submit-pledge/<bottle_id>/` | Authenticated owner | Submit a pledge for a bottle registered to the account |
+| `/ai/pledge-coach/` | Authenticated, POST + CSRF | Request optional, consent-based writing suggestions (provider must be configured) |
 | `/validate-pledge/<pledge_id>/` | Authenticated reviewer | Review another account's pledge |
 | `/circles/` | Authenticated | Browse community circles |
 | `/api/metrics/` | Public, GET only | Read the stored metrics snapshot |
@@ -98,6 +115,8 @@ python manage.py test core --settings=renais_gin.test_settings --verbosity 2
 python manage.py check --settings=renais_gin.test_settings
 python manage.py makemigrations --check --dry-run --settings=renais_gin.test_settings
 ```
+
+The domain suite also imports the optional Celery maintenance tasks; install `celery==5.5.3` and `reportlab==4.4.4` to run it locally. Neither Celery nor Redis is required just to run Django.
 
 Run the standard-library security contract tests from the repository root:
 

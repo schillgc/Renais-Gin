@@ -59,6 +59,28 @@ class PledgeSubmissionForm(forms.ModelForm):
         return cleaned
 
 
+class PledgeCoachForm(forms.Form):
+    pledge_text = forms.CharField(
+        max_length=2000,
+        required=False,
+        strip=True,
+    )
+    impact_plan = forms.CharField(
+        max_length=4000,
+        required=False,
+        strip=True,
+    )
+    consent = forms.BooleanField(required=True)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("pledge_text") and not cleaned.get("impact_plan"):
+            raise forms.ValidationError(
+                "Enter a pledge or impact plan before requesting feedback."
+            )
+        return cleaned
+
+
 class CommunityCircleForm(forms.ModelForm):
     class Meta:
         model = CommunityCircle

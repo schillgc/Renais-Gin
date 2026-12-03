@@ -227,6 +227,54 @@ document.addEventListener('DOMContentLoaded', function() {
             icon.classList.add('fa-sun');
         }
     }
+
+    const pledgeCoach = document.getElementById('pledge-ai-coach');
+    if (pledgeCoach) {
+        const requestButton = document.getElementById('pledge-ai-request');
+        const consentCheckbox = document.getElementById('pledge-ai-consent');
+        const feedback = document.getElementById('pledge-ai-feedback');
+        const pledgeForm = document.querySelector('form[method="post"]');
+
+        requestButton.addEventListener('click', async () => {
+            feedback.textContent = '';
+            if (!consentCheckbox.checked) {
+                feedback.textContent = 'Consent is required before sending your draft.';
+                return;
+            }
+
+            const csrfToken = pledgeForm.querySelector('[name="csrfmiddlewaretoken"]').value;
+            const pledgeText = pledgeForm.querySelector('[name="pledge_text"]').value;
+            const impactPlan = pledgeForm.querySelector('[name="impact_plan"]').value;
+            requestButton.disabled = true;
+            feedback.textContent = 'Requesting suggestions...';
+
+            try {
+                const response = await fetch(pledgeCoach.dataset.endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify({
+                        pledge_text: pledgeText,
+                        impact_plan: impactPlan,
+                        consent: true
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'AI feedback is temporarily unavailable.');
+                }
+                feedback.textContent = data.feedback;
+            } catch (error) {
+                feedback.textContent = error.message || 'AI feedback is temporarily unavailable.';
+            } finally {
+                consentCheckbox.checked = false;
+                requestButton.disabled = false;
+            }
+        });
+    }
 });
 
 // Utility functions

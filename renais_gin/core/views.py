@@ -1,11 +1,16 @@
+import json
+import logging
 import os
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import RequestDataTooBig
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -13,14 +18,18 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
+from .ai import AIServiceError, generate_pledge_coaching
 from .forms import (
     BottleRegistrationForm,
     CommunityCircleForm,
     PDFUploadForm,
+    PledgeCoachForm,
     PledgeSubmissionForm,
     SignupForm,
 )
 from .models import (
+    AIUsageDailyQuota,
+    AIUsageRecord,
     Bottle,
     CommunityCircle,
     GeneratedReport,
@@ -30,6 +39,8 @@ from .models import (
     UserPDFDocument,
 )
 from .services import KarmaValidationService, MovementMetricsService, PersonalizationService
+
+logger = logging.getLogger(__name__)
 
 
 def _escape_reportlab_text(value):
@@ -122,7 +133,100 @@ def submit_pledge(request, bottle_id):
         messages.success(request, 'Pledge submitted successfully! It will now be reviewed by the community.')
         return redirect('core:dashboard')
 
-    return render(request, 'core/submit_pledge.html', {'bottle': bottle, 'form': form})
+    return render(request, 'core/submit_pledge.html', {
+        'bottle': bottle,
+        'form': form,
+        'ai_enabled': settings.AI_ENABLED,
+        'ai_provider': settings.AI_PROVIDER,
+    })
+
+
+@login_required
+@require_http_methods(["POST"])
+def ai_pledge_coach(request):
+    """Provide optional, consent-based writing feedback without saving pledge text."""
+    if not settings.AI_ENABLED:
+        return JsonResponse(
+            {"error": "AI assistance is not enabled on this site."},
+            status=503,
+        )
+    if request.content_type != "application/json":
+        return JsonResponse({"error": "Send a JSON request."}, status=415)
+
+    try:
+        content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        return JsonResponse({"error": "Invalid request size."}, status=400)
+    if content_length > 8192:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+
+    try:
+        request_body = request.body
+    except RequestDataTooBig:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+    if len(request_body) > 8192:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+    try:
+        payload = json.loads(request_body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid JSON request."}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "Invalid request data."}, status=400)
+
+    form = PledgeCoachForm(payload)
+    if not form.is_valid():
+        return JsonResponse(
+            {"errors": form.errors.get_json_data()},
+            status=400,
+        )
+
+    now = timezone.now()
+    hour_start = now - timedelta(hours=1)
+    provider = settings.AI_PROVIDER
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        user_request_count = AIUsageRecord.objects.filter(
+            user=request.user,
+            requested_at__gte=hour_start,
+        ).count()
+        provider_quota, _ = AIUsageDailyQuota.objects.get_or_create(
+            provider=provider,
+            usage_date=timezone.localdate(now),
+        )
+        provider_quota = AIUsageDailyQuota.objects.select_for_update().get(
+            pk=provider_quota.pk
+        )
+        if (
+            user_request_count >= settings.AI_REQUEST_LIMIT_PER_USER_HOUR
+            or provider_quota.request_count
+            >= settings.AI_REQUEST_LIMIT_PER_PROVIDER_DAY
+        ):
+            return JsonResponse(
+                {"error": "The AI usage limit has been reached. Try again later."},
+                status=429,
+            )
+        provider_quota.request_count += 1
+        provider_quota.save(update_fields=["request_count"])
+        AIUsageRecord.objects.create(
+            user=request.user,
+            provider=provider,
+            feature="pledge_coach",
+            requested_at=now,
+        )
+
+    try:
+        feedback = generate_pledge_coaching(
+            form.cleaned_data["pledge_text"],
+            form.cleaned_data["impact_plan"],
+        )
+    except AIServiceError:
+        logger.warning("Pledge coach provider request failed (%s).", provider)
+        return JsonResponse(
+            {"error": "AI feedback is temporarily unavailable."},
+            status=503,
+        )
+
+    return JsonResponse({"feedback": feedback})
 
 
 @login_required

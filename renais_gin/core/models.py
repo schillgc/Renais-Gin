@@ -164,6 +164,54 @@ class MovementMetrics(models.Model):
         return f"Movement Metrics - {self.last_updated}"
 
 
+class AIUsageRecord(models.Model):
+    PROVIDER_CHOICES = [
+        ("ollama", "Ollama"),
+        ("cloudflare", "Cloudflare Workers AI"),
+    ]
+    FEATURE_CHOICES = [
+        ("pledge_coach", "Pledge coach"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="ai_usage_records",
+    )
+    provider = models.CharField(max_length=16, choices=PROVIDER_CHOICES)
+    feature = models.CharField(max_length=32, choices=FEATURE_CHOICES)
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["user", "requested_at"],
+                name="ai_usage_user_time_idx",
+            ),
+            models.Index(
+                fields=["provider", "requested_at"],
+                name="ai_usage_provider_time_idx",
+            ),
+        ]
+
+
+class AIUsageDailyQuota(models.Model):
+    provider = models.CharField(
+        max_length=16,
+        choices=AIUsageRecord.PROVIDER_CHOICES,
+    )
+    usage_date = models.DateField()
+    request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "usage_date"],
+                name="ai_usage_provider_day_unique",
+            ),
+        ]
+
+
 def user_pdf_upload_path(instance, filename):
     # File will be uploaded to MEDIA_ROOT/pdfs/user_uploads/<user_id>/<filename>
     return os.path.join('pdfs', 'user_uploads', str(instance.user.id), filename)

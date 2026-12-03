@@ -65,6 +65,30 @@
                         <a href="{% url 'core:dashboard' %}" class="btn btn-outline-secondary ms-2">Skip for Now</a>
                     </div>
                 </form>
+
+                {% if ai_enabled %}
+                <section id="pledge-ai-coach"
+                         class="border rounded p-3 mt-4"
+                         data-endpoint="{% url 'core:ai_pledge_coach' %}">
+                    <h5>Optional AI writing suggestions</h5>
+                    <p class="mb-2">
+                        The configured {{ ai_provider }} provider receives the draft you submit here.
+                        This app does not save the prompt or feedback; provider handling follows that
+                        provider's terms. Suggestions cannot approve a pledge or verify impact. Do not
+                        include sensitive personal information.
+                    </p>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="pledge-ai-consent">
+                        <label class="form-check-label" for="pledge-ai-consent">
+                            I agree to send this draft to the configured AI provider for feedback.
+                        </label>
+                    </div>
+                    <button class="btn btn-outline-primary" type="button" id="pledge-ai-request">
+                        Get suggestions
+                    </button>
+                    <div id="pledge-ai-feedback" class="mt-3" aria-live="polite"></div>
+                </section>
+                {% endif %}
             </div>
         </div>
 

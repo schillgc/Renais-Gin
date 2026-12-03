@@ -1,6 +1,8 @@
 name: Django settings security contracts
 
 on:
+  schedule:
+    - cron: "47 10 * * 1"
   push:
     branches: [master]
   pull_request:

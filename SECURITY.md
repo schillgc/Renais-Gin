@@ -1,6 +1,6 @@
 # Security policy
 
-Renais Gin is a prototype, not a production-verified service. It does not independently verify bottle provenance, pledge outcomes, impact claims, or user identity. It does not process payments or interact with a live AI or blockchain provider.
+Renais Gin is a prototype, not a production-verified service. It does not independently verify bottle provenance, pledge outcomes, impact claims, or user identity. It does not process payments or interact with a blockchain. Its optional AI feature is disabled by default.
 
 ## Reporting a vulnerability
 
@@ -27,6 +27,10 @@ The Django application requires a non-empty `DJANGO_SECRET_KEY` of at least 50 c
 | `DJANGO_HSTS_SECONDS` | Defaults to 0 until the production domain and HTTPS are verified; must be a non-negative integer. |
 | `DJANGO_HSTS_INCLUDE_SUBDOMAINS` | Defaults to false; enable only after every covered subdomain is HTTPS-ready. |
 | `DJANGO_HSTS_PRELOAD` | Defaults to false; do not enable without a deliberate domain-wide preload review. |
+| `AI_PROVIDER` | Defaults to `disabled`; may be set to `ollama` or `cloudflare` to enable the optional pledge-writing coach. |
+| `AI_OLLAMA_BASE_URL` / `AI_OLLAMA_MODEL` | Ollama endpoint and model; non-loopback HTTP endpoints are rejected. Review model licensing and protect any remote endpoint. |
+| `AI_CLOUDFLARE_ACCOUNT_ID` / `AI_CLOUDFLARE_API_TOKEN` | Required only for the optional Cloudflare provider. Store the token in a secret manager, restrict its permissions, and review provider terms, quotas, and billing limits. |
+| `CELERY_BROKER_URL` | Optional Redis broker URL used only when Celery worker/beat processes are started. |
 
 With `DEBUG` disabled, the settings require PostgreSQL and reject SQLite, require certificate-verified PostgreSQL TLS, and enable HTTPS redirection, secure session and CSRF cookies, and baseline response headers. HSTS remains off until the production domain and covered subdomains are verified. A production deployment must still provide correct TLS termination, host configuration, trusted origins, database configuration, static/media storage, backups, monitoring, and operational review. The repository does not provide a complete production deployment.
 
@@ -43,5 +47,7 @@ A historical default-branch settings file contained a hard-coded Django signing 
 - Approval changes a pledge's status; it does not issue a rebate. Metric fields are database aggregates, not verified impact or payment records.
 - PDF upload checks the 10 MiB size limit, file extension, and `%PDF-` header. These checks do not scan for malware or guarantee that a document is safe to open. Treat uploaded files as untrusted.
 - Avoid entering sensitive personal information in pledge, circle, or product data. Use synthetic data for development and tests.
+- AI writing suggestions are opt-in per request, require authentication and CSRF protection, and are not used to approve/reject pledges or verify impacts. When Cloudflare is configured, submitted draft text is sent to that provider; the operator must review current terms and billing controls. Prompts and completions are not saved by this application, though provider-side handling follows provider terms. Rate-limit metadata contains the account, feature, provider, timestamp, and aggregate daily counters; the optional cleanup job deletes it after 30 days, but that job must be configured and running.
+- AI output is untrusted plain text. The browser renders it as text rather than HTML; do not use model output in templates, SQL, shell commands, authorization, or consequential decisions. No automatic provider fallback is configured.
 
 For local development, set a fresh local-only `DJANGO_SECRET_KEY`, set `DJANGO_DEBUG=true`, and allow only local/test hosts such as `localhost`, `127.0.0.1`, and `testserver`.

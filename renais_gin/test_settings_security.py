@@ -138,6 +138,58 @@ class SettingsSecurityContractTests(TestCase):
                 }
             )
 
+    def test_ai_is_disabled_by_default(self):
+        settings = self.load_settings(
+            {
+                "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+                "DJANGO_ALLOWED_HOSTS": "localhost",
+            }
+        )
+
+        self.assertEqual(settings.AI_PROVIDER, "disabled")
+        self.assertFalse(settings.AI_ENABLED)
+
+    def test_ai_provider_and_ollama_transport_are_validated(self):
+        base_environment = {
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "localhost",
+        }
+        with self.assertRaisesRegex(ImproperlyConfigured, "AI_PROVIDER"):
+            self.load_settings({**base_environment, "AI_PROVIDER": "unknown"})
+        with self.assertRaisesRegex(ImproperlyConfigured, "must use HTTPS"):
+            self.load_settings({
+                **base_environment,
+                "AI_PROVIDER": "ollama",
+                "AI_OLLAMA_BASE_URL": "http://inference.example.test",
+            })
+        with self.assertRaisesRegex(ImproperlyConfigured, "valid HTTP"):
+            self.load_settings({
+                **base_environment,
+                "AI_PROVIDER": "ollama",
+                "AI_OLLAMA_BASE_URL": "http://[invalid",
+            })
+
+        local_settings = self.load_settings({
+            **base_environment,
+            "AI_PROVIDER": "ollama",
+            "AI_OLLAMA_BASE_URL": "http://127.0.0.1:11434",
+        })
+        self.assertTrue(local_settings.AI_ENABLED)
+
+    def test_cloudflare_requires_a_valid_account_and_token(self):
+        environment = {
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "localhost",
+            "AI_PROVIDER": "cloudflare",
+        }
+        with self.assertRaisesRegex(ImproperlyConfigured, "account ID"):
+            self.load_settings(environment)
+        with self.assertRaisesRegex(ImproperlyConfigured, "API_TOKEN"):
+            self.load_settings({
+                **environment,
+                "AI_CLOUDFLARE_ACCOUNT_ID": "a" * 32,
+            })
+
     def test_allowed_hosts_are_trimmed_and_empty_entries_removed(self):
         settings = self.load_settings(
             {

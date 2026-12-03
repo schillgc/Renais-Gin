@@ -1,6 +1,6 @@
 # Development guide
 
-This guide covers the Django application on the default branch. The supported local path uses SQLite and does not require PostgreSQL, Redis, Node.js, Celery, or external service credentials.
+This guide covers the Django application on the default branch. The core local path uses SQLite and does not require PostgreSQL, Redis, Node.js, Celery, AI models, or external service credentials. AI and scheduled maintenance are opt-in.
 
 ## Prerequisites
 
@@ -28,13 +28,13 @@ source .venv/bin/activate
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install the minimal runtime used by the domain-test workflow:
+Install the minimal runtime for the Django application:
 
 ```bash
 python -m pip install "Django==6.1.3" "Pillow==13.0.0" "qrcode==8.2"
 ```
 
-The full repository `requirements.txt` includes additional packages for optional or inactive integrations, including large machine-learning libraries. They are not required for the core app or its domain tests. Install `reportlab==4.4.4` if you want to exercise PDF report generation. Install the pinned PostgreSQL driver from `requirements.txt` only when using PostgreSQL.
+The full repository `requirements.txt` includes additional packages for optional or inactive integrations, including large machine-learning libraries. They are not required to run the core web app. PDF report generation and the domain suite need `reportlab==4.4.4`; the domain suite also imports the optional Celery tasks, so install `celery==5.5.3` to run all tests. Install the pinned PostgreSQL driver from `requirements.txt` only when using PostgreSQL.
 
 ## Configure Django
 
@@ -97,6 +97,23 @@ python -m unittest discover -s renais_gin -p "test_api_security_contracts.py" -v
 ```
 
 The GitHub Actions workflows run these test groups on changes to `master` and pull requests. The Django test settings use a disposable in-memory database; do not replace them with a real or shared database.
+
+## Optional AI writing coach
+
+AI is disabled unless `AI_PROVIDER` is set to `ollama` or `cloudflare`. Ollama keeps inference on the configured Ollama service; install a model and review its license before using it. The default URL is `http://127.0.0.1:11434`, and non-loopback HTTP endpoints are rejected. For Cloudflare Workers AI, set `AI_PROVIDER=cloudflare` and provide `AI_CLOUDFLARE_ACCOUNT_ID` and `AI_CLOUDFLARE_API_TOKEN` via environment variables or a secret manager. Cloudflare receives the user's draft; provider quotas, terms, and billing controls can change, and the application cannot guarantee hosted inference remains free.
+
+The coach runs only after a signed-in user explicitly consents for that request. It returns writing suggestions only; it cannot change pledge status or verify impact. Prompt and response text are not persisted by this application. Rate-limit metadata is eligible for deletion after 30 days; that cleanup happens only if Celery beat is running or an operator runs the cleanup task manually. Without cleanup, metadata remains in the database. The GitHub Pages demo does not include this feature.
+
+## Optional scheduled maintenance
+
+Celery and Redis are already pinned in `requirements.txt`, but neither is needed for ordinary Django development. Install just those pinned optional dependencies with `python -m pip install "celery==5.5.3" "redis==8.1.0"`. To run scheduled maintenance, start a Redis broker, then from `renais_gin/` run:
+
+```bash
+celery -A renais_gin worker --loglevel=INFO
+celery -A renais_gin beat --loglevel=INFO
+```
+
+Set `CELERY_BROKER_URL` when Redis is not available at `redis://localhost:6379/0`. On Windows, run the worker with `--pool=solo`. Beat refreshes the stored movement-metrics snapshot hourly and prunes expired AI usage metadata daily; jobs do not make AI requests or send communications. Do not start multiple beat schedulers for the same deployment.
 
 ## Test data and management commands
 

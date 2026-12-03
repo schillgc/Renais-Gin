@@ -1,6 +1,8 @@
 name: Renais Gin domain integrity tests
 
 on:
+  schedule:
+    - cron: "17 10 * * 1"
   push:
     branches: [master]
     paths:
@@ -55,7 +57,10 @@ jobs:
           python - <<'PY'
           from pathlib import Path
 
-          wanted = {"Django", "Pillow", "qrcode", "numpy", "redis", "reportlab", "gunicorn"}
+          wanted = {
+              "Django", "Pillow", "qrcode", "numpy", "redis", "reportlab",
+              "gunicorn", "celery",
+          }
           requirements = Path("../requirements.txt").read_text(encoding="utf-8").splitlines()
           selected = []
           for raw in requirements:
@@ -79,6 +84,7 @@ jobs:
         run: |
           python - <<'PY'
           import django
+          import celery
           import gunicorn
           import numpy
           import redis
@@ -87,6 +93,7 @@ jobs:
           import qrcode
 
           print("Django:", django.get_version())
+          print("Celery:", celery.__version__)
           print("Gunicorn:", gunicorn.__version__)
           print("NumPy:", numpy.__version__)
           print("Redis:", redis.__version__)

@@ -4,6 +4,8 @@ Django settings for renais_gin project.
 
 from pathlib import Path
 import os
+import re
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -251,3 +253,98 @@ if env_bool("DJANGO_TRUST_PROXY", False):
 
 PDF_UPLOAD_PATH = 'pdfs/user_uploads/'
 PDF_REPORT_PATH = 'pdfs/generated_reports/'
+
+AI_PROVIDER = (
+    os.environ.get("AI_PROVIDER", "disabled").strip().lower() or "disabled"
+)
+if AI_PROVIDER not in {"disabled", "ollama", "cloudflare"}:
+    raise ImproperlyConfigured(
+        "AI_PROVIDER must be disabled, ollama, or cloudflare."
+    )
+
+AI_ENABLED = AI_PROVIDER != "disabled"
+AI_OLLAMA_BASE_URL = (
+    os.environ.get("AI_OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
+)
+AI_OLLAMA_MODEL = os.environ.get("AI_OLLAMA_MODEL", "gemma3:4b").strip()
+AI_CLOUDFLARE_ACCOUNT_ID = os.environ.get(
+    "AI_CLOUDFLARE_ACCOUNT_ID", ""
+).strip()
+AI_CLOUDFLARE_API_TOKEN = os.environ.get("AI_CLOUDFLARE_API_TOKEN", "")
+AI_CLOUDFLARE_MODEL = "@cf/meta/llama-3.2-3b-instruct"
+AI_REQUEST_LIMIT_PER_USER_HOUR = 5
+AI_REQUEST_LIMIT_PER_PROVIDER_DAY = 10
+AI_USAGE_LOG_RETENTION_DAYS = 30
+
+if AI_PROVIDER == "ollama":
+    try:
+        ollama_url = urlsplit(AI_OLLAMA_BASE_URL)
+    except ValueError as exc:
+        raise ImproperlyConfigured(
+            "AI_OLLAMA_BASE_URL must be a valid HTTP(S) origin."
+        ) from exc
+    if (
+        ollama_url.scheme not in {"http", "https"}
+        or not ollama_url.hostname
+        or ollama_url.username
+        or ollama_url.password
+        or ollama_url.query
+        or ollama_url.fragment
+        or ollama_url.path not in {"", "/"}
+    ):
+        raise ImproperlyConfigured(
+            "AI_OLLAMA_BASE_URL must be an HTTP(S) origin without credentials or a path."
+        )
+    local_ollama_hosts = {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "ollama",
+        "host.docker.internal",
+    }
+    if (
+        ollama_url.scheme == "http"
+        and ollama_url.hostname.lower() not in local_ollama_hosts
+    ):
+        raise ImproperlyConfigured(
+            "AI_OLLAMA_BASE_URL must use HTTPS unless it targets a local Ollama host."
+        )
+    if not AI_OLLAMA_MODEL:
+        raise ImproperlyConfigured("AI_OLLAMA_MODEL must not be empty.")
+
+AI_CLOUDFLARE_API_TOKEN = AI_CLOUDFLARE_API_TOKEN.strip()
+if AI_PROVIDER == "cloudflare":
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", AI_CLOUDFLARE_ACCOUNT_ID):
+        raise ImproperlyConfigured(
+            "AI_CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID."
+        )
+    if not AI_CLOUDFLARE_API_TOKEN.strip():
+        raise ImproperlyConfigured(
+            "AI_CLOUDFLARE_API_TOKEN is required when AI_PROVIDER=cloudflare."
+        )
+
+CELERY_BROKER_URL = (
+    os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0").strip()
+    or "redis://localhost:6379/0"
+)
+CELERY_RESULT_BACKEND = None
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_SOFT_TIME_LIMIT = 60
+CELERY_TASK_TIME_LIMIT = 90
+CELERY_ENABLE_UTC = True
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    "refresh-movement-metrics-hourly": {
+        "task": "core.tasks.refresh_movement_metrics",
+        "schedule": 60 * 60,
+    },
+    "prune-ai-usage-daily": {
+        "task": "core.tasks.prune_ai_usage_records",
+        "schedule": 24 * 60 * 60,
+    },
+}
