@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 import pycountry
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import connections, transaction
@@ -480,6 +481,9 @@ def _claim_cache_entry(cache_key):
 def _reserve_user_request(user, provider):
     hour_ago = timezone.now() - timedelta(hours=1)
     with _database_write_lock(), transaction.atomic():
+        # Serialize reservations for one account on databases that support row
+        # locks; without this, concurrent requests can all pass the same count.
+        get_user_model().objects.select_for_update().get(pk=user.pk)
         recent_requests = AIUsageRecord.objects.filter(
             user=user,
             feature="holiday_image",
