@@ -100,9 +100,18 @@ def dashboard(request):
     holiday_country = HolidayCalendarService.country_code_for(
         getattr(profile, "country", "")
     )
-    holiday_regions = HolidayCalendarService.supported_regions()
-    holiday_geolocation_country = request.headers.get("CF-IPCountry", "").strip().upper()
-    if holiday_geolocation_country not in holiday_regions:
+    holiday_region_codes = HolidayCalendarService.supported_regions()
+    holiday_regions = sorted(
+        (
+            (country_code, country_display_name(country_code))
+            for country_code in holiday_region_codes
+        ),
+        key=lambda region: region[1].casefold(),
+    )
+    holiday_geolocation_country = (
+        request.headers.get("CF-IPCountry", "").strip().upper()
+    )
+    if holiday_geolocation_country not in holiday_region_codes:
         holiday_geolocation_country = ""
 
     context = {
