@@ -31,10 +31,10 @@ source .venv/bin/activate
 Install the minimal runtime for the Django application:
 
 ```bash
-python -m pip install "Django==6.1.3" "Pillow==13.0.0" "qrcode==8.2"
+python -m pip install "Django==6.1.4" "Pillow==13.0.0" "qrcode==8.2"
 ```
 
-The full repository `requirements.txt` includes additional packages for optional or inactive integrations, including large machine-learning libraries. They are not required to run the core web app. PDF report generation and the domain suite need `reportlab==4.4.4`; the domain suite also imports the optional Celery tasks, so install `celery==5.5.3` to run all tests. Install the pinned PostgreSQL driver from `requirements.txt` only when using PostgreSQL.
+The core web app needs only these packages. `requirements.txt` also pins the optional background-task, PDF, PostgreSQL, and production-server dependencies. It intentionally excludes inactive blockchain, machine-learning, and REST-framework libraries. PDF report generation and the domain suite need `reportlab==5.1.3`; the domain suite also imports the optional Celery tasks, so install `celery[redis]==5.7.0` and `redis==8.2.0` to run all tests. Install `psycopg[binary]==3.3.9` only when using PostgreSQL.
 
 ## Configure Django
 
@@ -106,7 +106,7 @@ The coach runs only after a signed-in user explicitly consents for that request.
 
 ## Optional scheduled maintenance
 
-Celery and Redis are already pinned in `requirements.txt`, but neither is needed for ordinary Django development. Install just those pinned optional dependencies with `python -m pip install "celery==5.5.3" "redis==8.1.0"`. To run scheduled maintenance, start a Redis broker, then from `renais_gin/` run:
+Celery and Redis are already pinned in `requirements.txt`, but neither is needed for ordinary Django development. Install just those pinned optional dependencies with `python -m pip install "celery[redis]==5.7.0" "redis==8.2.0"`. To run scheduled maintenance, start a Redis broker, then from `renais_gin/` run:
 
 ```bash
 celery -A renais_gin worker --loglevel=INFO

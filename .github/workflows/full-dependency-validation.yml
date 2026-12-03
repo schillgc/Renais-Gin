@@ -26,7 +26,7 @@ jobs:
   full-dependency-stack:
     name: Install, import, and test every pinned dependency
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     env:
       DJANGO_DEBUG: "true"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
@@ -54,80 +54,57 @@ jobs:
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
 
-      # Use the official CPU-only wheel so this validation does not fetch CUDA runtimes.
-      - name: Install pinned CPU-only PyTorch
-        run: python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
-
-      - name: Install every other pinned project dependency
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          source = Path("requirements.txt").read_text(encoding="utf-8").splitlines()
-          selected = [line for line in source if line.strip().lower().split("==", 1)[0] != "torch"]
-          if len(selected) == len(source):
-              raise SystemExit("The pinned torch dependency was not found.")
-          if sum(line.strip().lower().startswith("torch==") for line in source) != 1:
-              raise SystemExit("Expected exactly one pinned torch dependency.")
-          Path("/tmp/renais-gin-full-requirements.txt").write_text(
-              "\n".join(selected) + "\n", encoding="utf-8"
-          )
-          PY
-          python -m pip install --no-cache-dir -r /tmp/renais-gin-full-requirements.txt
+      - name: Install every pinned project dependency
+        run: python -m pip install --no-cache-dir -r requirements.txt
 
       - name: Verify all exact requirements and dependency consistency
         run: |
           python -m pip check
           python - <<'PY'
+          import re
           from importlib.metadata import version
           from pathlib import Path
-          from packaging.requirements import Requirement
+
+          requirement_pattern = re.compile(
+              r"([A-Za-z0-9_.-]+)(?:\[[A-Za-z0-9_,.-]+\])?==([A-Za-z0-9.!+_-]+)"
+          )
 
           for raw in Path("requirements.txt").read_text(encoding="utf-8").splitlines():
               line = raw.strip()
               if not line or line.startswith("#"):
                   continue
-              requirement = Requirement(line)
-              installed = version(requirement.name)
-              if requirement.specifier and installed not in requirement.specifier:
+              match = requirement_pattern.fullmatch(line)
+              if match is None:
+                  raise SystemExit(f"Requirement is not pinned exactly: {line}")
+              name, expected = match.groups()
+              installed = version(name)
+              if installed != expected:
                   raise SystemExit(
-                      f"{requirement.name}: expected {requirement.specifier}, got {installed}"
+                      f"{name}: expected {expected}, got {installed}"
                   )
-              print(f"{requirement.name}=={installed}")
+              print(f"{name}=={installed}")
           PY
 
       - name: Import every pinned integration and runtime package
         run: |
           python - <<'PY'
           import celery
-          import crispy_forms
-          import debug_toolbar
           import django
-          import django_extensions
-          import django_filters
-          import drf_yasg
           import gunicorn
-          import numpy
-          import pandas
           import PIL
-          import psycopg2
+          import psycopg
           import qrcode
           import redis
           import reportlab
-          import rest_framework
-          import sklearn
-          import sentence_transformers
-          import torch
-          import transformers
-          import web3
-          import whitenoise
+          from psycopg import pq
 
-          print("All pinned package imports succeeded.")
+          print("All pinned application and optional-runtime imports succeeded.")
           print("Django:", django.get_version())
-          print("PyTorch:", torch.__version__)
-          print("scikit-learn:", sklearn.__version__)
-          print("sentence-transformers:", sentence_transformers.__version__)
-          print("web3.py:", web3.__version__)
+          print("Celery:", celery.__version__)
+          print("Pillow:", PIL.__version__)
+          print("Psycopg:", psycopg.__version__)
+          print("Psycopg implementation:", pq.__impl__)
+          print("ReportLab:", reportlab.Version)
           PY
 
       - name: Check production deployment security configuration

@@ -58,7 +58,7 @@ jobs:
           from pathlib import Path
 
           wanted = {
-              "Django", "Pillow", "qrcode", "numpy", "redis", "reportlab",
+              "Django", "Pillow", "qrcode", "redis", "reportlab",
               "gunicorn", "celery",
           }
           requirements = Path("../requirements.txt").read_text(encoding="utf-8").splitlines()
@@ -67,7 +67,13 @@ jobs:
               line = raw.strip()
               if not line or line.startswith("#"):
                   continue
-              name = line.split("==", 1)[0].split(">=", 1)[0].split("<=", 1)[0].strip()
+              name = (
+                  line.split("==", 1)[0]
+                  .split(">=", 1)[0]
+                  .split("<=", 1)[0]
+                  .split("[", 1)[0]
+                  .strip()
+              )
               if name in wanted:
                   selected.append(line)
                   wanted.remove(name)
@@ -86,7 +92,6 @@ jobs:
           import django
           import celery
           import gunicorn
-          import numpy
           import redis
           import reportlab
           from PIL import Image
@@ -95,7 +100,6 @@ jobs:
           print("Django:", django.get_version())
           print("Celery:", celery.__version__)
           print("Gunicorn:", gunicorn.__version__)
-          print("NumPy:", numpy.__version__)
           print("Redis:", redis.__version__)
           print("ReportLab:", reportlab.Version)
           print("Pillow:", Image.__version__)

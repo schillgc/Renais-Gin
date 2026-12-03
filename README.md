@@ -1,7 +1,7 @@
 # Renais Gin
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
-[![Django 6.1.3](https://img.shields.io/badge/django-6.1.3-green)](https://www.djangoproject.com/)
+[![Django 6.1.4](https://img.shields.io/badge/django-6.1.4-green)](https://www.djangoproject.com/)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](https://www.gnu.org/licenses/agpl-3.0.html)
 
 Renais Gin is a Django prototype for registering bottle records, submitting sustainability pledges, reviewing pledges as a community, and viewing aggregate metrics. It is not a production verification or payments platform: submitted claims and product data are not independently verified. Optional pledge-writing suggestions can use a locally configured Ollama service or Cloudflare Workers AI; this feature is disabled by default and does not approve claims, verify impact, or issue rebates. The application does not write to a blockchain.
@@ -30,7 +30,7 @@ AI is off unless `AI_PROVIDER` is explicitly set. For local inference, install O
 
 The coach requires an authenticated user, a POST request protected by Django CSRF, explicit consent on each request, bounded inputs, and per-account/provider rate limits (up to 10 requests per configured provider per day). It only returns writing suggestions; do not treat them as verification or a decision. A configured provider may process submitted text under its own terms, so users are warned not to include sensitive personal information. The app does not fall back to another provider.
 
-Optional Celery beat jobs refresh the stored movement-metrics snapshot hourly and delete AI rate-limit metadata older than 30 days. Install the pinned optional packages with `python -m pip install "celery==5.5.3" "redis==8.1.0"`. Jobs run only when an operator starts Redis, a Celery worker, and Celery beat; starting the Django app alone does not run background jobs. Set `CELERY_BROKER_URL` if Redis is not at its local default. Example commands from `renais_gin/`:
+Optional Celery beat jobs refresh the stored movement-metrics snapshot hourly and delete AI rate-limit metadata older than 30 days. Install the pinned optional packages with `python -m pip install "celery[redis]==5.7.0" "redis==8.2.0"`. Jobs run only when an operator starts Redis, a Celery worker, and Celery beat; starting the Django app alone does not run background jobs. Set `CELERY_BROKER_URL` if Redis is not at its local default. Example commands from `renais_gin/`:
 
 ```bash
 celery -A renais_gin worker --loglevel=INFO
@@ -57,10 +57,10 @@ The application and its domain tests use Python 3.12. Local SQLite is available 
 2. Install the small runtime for the Django application:
 
    ```bash
-   python -m pip install "Django==6.1.3" "Pillow==13.0.0" "qrcode==8.2"
+   python -m pip install "Django==6.1.4" "Pillow==13.0.0" "qrcode==8.2"
    ```
 
-   PDF report generation requires `reportlab` (`python -m pip install "reportlab==4.4.4"`). The full `requirements.txt` includes additional, resource-intensive packages for integrations that are not active features of this prototype.
+   PDF report generation requires `reportlab` (`python -m pip install "reportlab==5.1.3"`). `requirements.txt` contains the pinned packages for active optional features and production runtimes; unused machine-learning, blockchain, and REST-framework libraries are intentionally excluded.
 
 3. Configure local settings in the same shell:
 
@@ -116,7 +116,7 @@ python manage.py check --settings=renais_gin.test_settings
 python manage.py makemigrations --check --dry-run --settings=renais_gin.test_settings
 ```
 
-The domain suite also imports the optional Celery maintenance tasks; install `celery==5.5.3` and `reportlab==4.4.4` to run it locally. Neither Celery nor Redis is required just to run Django.
+The domain suite also imports the optional Celery maintenance tasks; install `celery[redis]==5.7.0`, `redis==8.2.0`, and `reportlab==5.1.3` to run it locally. Neither Celery nor Redis is required just to run Django.
 
 Run the standard-library security contract tests from the repository root:
 
