@@ -123,11 +123,20 @@ function initializeHolidayExperience(hero) {
             return null;
         }
     })();
-    regionSelect.querySelectorAll("option[value]").forEach((option) => {
-        if (option.value && regionNames) {
-            option.textContent = regionNames.of(option.value) || option.value;
+    const regionOptions = Array.from(regionSelect.options);
+    const placeholderOption = regionOptions.shift();
+    regionOptions.forEach((option) => {
+        const localizedName = regionNames?.of(option.value);
+        if (localizedName && localizedName.toUpperCase() !== option.value) {
+            option.textContent = localizedName;
         }
     });
+    const regionCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+    regionOptions.sort((first, second) =>
+        regionCollator.compare(first.textContent, second.textContent)
+        || first.value.localeCompare(second.value)
+    );
+    regionSelect.replaceChildren(placeholderOption, ...regionOptions);
 
     const getRegion = (value) => {
         const code = typeof value === "string" ? value.toUpperCase() : "";

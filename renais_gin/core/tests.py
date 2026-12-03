@@ -173,6 +173,19 @@ class HolidayCalendarTests(TestCase):
         )
         self.assertContains(response, 'data-geolocation-country="GB"')
 
+    def test_dashboard_country_options_are_named_and_alphabetical(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            '<option value="EH">Western Sahara</option>',
+        )
+        region_names = [name for _, name in response.context["holiday_regions"]]
+        self.assertEqual(region_names, sorted(region_names, key=str.casefold))
+
     def test_dashboard_ignores_unknown_cloudflare_country_header(self):
         self.client.force_login(self.user)
 

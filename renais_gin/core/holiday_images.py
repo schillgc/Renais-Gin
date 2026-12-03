@@ -80,6 +80,7 @@ _HOLIDAY_MOODS = (
 )
 
 _COUNTRY_NAME_OVERRIDES = {
+    "EH": "Western Sahara",
     "UK": "United Kingdom",
     "XK": "Kosovo",
 }

@@ -51,8 +51,8 @@
                         id="holiday-region-select"
                         aria-describedby="holiday-region-note">
                     <option value="">Choose a region</option>
-                    {% for region in holiday_regions %}
-                    <option value="{{ region }}">{{ region }}</option>
+                    {% for region_code, region_name in holiday_regions %}
+                    <option value="{{ region_code }}">{{ region_name }}</option>
                     {% endfor %}
                 </select>
                 <p class="holiday-region-note" id="holiday-region-note">
