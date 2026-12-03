@@ -193,6 +193,7 @@ class AIProviderTests(TestCase):
         self.assertEqual(result["feedback"], "Clear enough for trusted review.")
         args, _ = post_json.call_args
         self.assertEqual(args[1]["format"], "json")
+        self.assertFalse(args[1]["think"])
         self.assertIn("potentially unlawful activity", args[1]["messages"][0]["content"])
         self.assertIn("not an official Renais Gin policy", args[1]["messages"][0]["content"])
 
