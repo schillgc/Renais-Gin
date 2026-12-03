@@ -123,10 +123,18 @@ function initializeHolidayExperience(hero) {
             return null;
         }
     })();
+    const regionNameOverrides = {
+        CD: "Democratic Republic of the Congo",
+        CG: "Republic of the Congo",
+        FM: "Federated States of Micronesia",
+        KP: "North Korea",
+        KR: "South Korea",
+    };
     const regionOptions = Array.from(regionSelect.options);
     const placeholderOption = regionOptions.shift();
     regionOptions.forEach((option) => {
-        const localizedName = regionNames?.of(option.value);
+        const localizedName = regionNameOverrides[option.value]
+            || regionNames?.of(option.value);
         if (localizedName && localizedName.toUpperCase() !== option.value) {
             option.textContent = localizedName;
         }
@@ -139,7 +147,10 @@ function initializeHolidayExperience(hero) {
     regionSelect.replaceChildren(placeholderOption, ...regionOptions);
 
     const getRegion = (value) => {
-        const code = typeof value === "string" ? value.toUpperCase() : "";
+        let code = typeof value === "string" ? value.toUpperCase() : "";
+        if (code === "UK" && supportedRegions.has("GB")) {
+            code = "GB";
+        }
         return supportedRegions.has(code) ? code : "";
     };
     const getStoredRegion = () => {
