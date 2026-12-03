@@ -19,7 +19,7 @@ The Django application still requires a Python host and database. GitHub Pages c
 - **Community review:** Authenticated accounts other than the pledge author may vote once per pledge. Three positive votes approve it; three negative votes reject it. Account uniqueness is not real-world identity verification.
 - **Community circles:** Authenticated users can create, join, and leave circles. A circle leader cannot leave while they remain its leader.
 - **PDFs and reports:** Users can upload PDFs and download their own files. Impact reports are generated from application records; neither uploads nor reported impacts are independently verified.
-- **Movement metrics:** `GET /api/metrics/` returns the last stored snapshot without recalculating it. Run the `refresh_metrics` management command to update that snapshot.
+- **Movement metrics:** the Django dashboard calculates current aggregates without writing on page reads. `GET /api/metrics/` returns the last stored snapshot without recalculating it; run the `refresh_metrics` management command to update that snapshot.
 
 The metrics are database aggregates, not independently audited impact results. In particular, the `total_rebates` field counts records marked as processed; it does not represent payments made by this prototype. The `impact_stories` field counts approved pledges, not verified stories.
 

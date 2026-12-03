@@ -17,6 +17,7 @@
   const pledgeLocked = document.querySelector("#pledge-locked");
   const pledgeBottleSelect = document.querySelector("#pledge-bottle");
   const pledgeText = document.querySelector("#pledge-text");
+  const impactPlan = document.querySelector("#impact-plan");
   const pledgeLength = document.querySelector("#pledge-length");
   const pledgeList = document.querySelector("#pledge-list");
   const statusMessage = document.querySelector("#demo-status");
@@ -206,12 +207,30 @@
       return;
     }
 
+    const pledgeTextValue = String(formData.get("pledgeText") || "").trim();
+    const impactPlanValue = String(formData.get("impactPlan") || "").trim();
+    const impactType = String(formData.get("impactType") || "");
+    if (pledgeTextValue.length < 20 || pledgeTextValue.length > 500) {
+      setStatus("Your pledge must contain between 20 and 500 characters.");
+      pledgeText.focus();
+      return;
+    }
+    if (impactPlanValue.length < 20 || impactPlanValue.length > 800) {
+      setStatus("Your action plan must contain between 20 and 800 characters.");
+      impactPlan.focus();
+      return;
+    }
+    if (!Object.prototype.hasOwnProperty.call(impactLabels, impactType)) {
+      setStatus("Choose a valid focus area.");
+      return;
+    }
+
     const pledge = {
       id: demo.nextPledgeNumber,
       bottleId,
-      text: String(formData.get("pledgeText")).trim(),
-      plan: String(formData.get("impactPlan")).trim(),
-      impactType: String(formData.get("impactType")),
+      text: pledgeTextValue,
+      plan: impactPlanValue,
+      impactType,
       votes: [],
     };
 

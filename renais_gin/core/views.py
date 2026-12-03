@@ -51,8 +51,7 @@ def dashboard(request):
     # Get personalized recommendations
     recommendations = PersonalizationService.generate_recommendations(request.user)
 
-    # Get movement metrics
-    metrics = MovementMetrics.objects.filter(pk=1).first()
+    metrics = MovementMetricsService.get_current_metrics()
 
     context = {
         'user_bottles': user_bottles,
@@ -273,16 +272,16 @@ def circle_leave(request, circle_id):
 
 @require_GET
 def api_movement_metrics(request):
-    """Return the last stored aggregate without mutating metrics on a public request."""
+    """Return the last stored aggregate without recalculating it."""
     metrics = MovementMetrics.objects.filter(pk=1).first()
 
     data = {
-        'total_pledges': metrics.total_pledges if metrics else 0,
-        'total_rebates': metrics.total_rebates if metrics else 0,
-        'community_size': metrics.community_size if metrics else 0,
-        'impact_stories': metrics.impact_stories if metrics else 0,
-        'global_reach': metrics.global_reach if metrics else {},
-        'last_updated': metrics.last_updated.isoformat() if metrics else None,
+        "total_pledges": metrics.total_pledges if metrics else 0,
+        "total_rebates": metrics.total_rebates if metrics else 0,
+        "community_size": metrics.community_size if metrics else 0,
+        "impact_stories": metrics.impact_stories if metrics else 0,
+        "global_reach": metrics.global_reach if metrics else {},
+        "last_updated": metrics.last_updated.isoformat() if metrics else None,
     }
 
     return JsonResponse(data)
