@@ -6,6 +6,7 @@ from datetime import timedelta
 import hashlib
 import json
 import logging
+import secrets
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -21,12 +22,12 @@ from .models import AIUsageDailyQuota, AIUsageRecord, HolidayImageCache
 
 logger = logging.getLogger(__name__)
 
-_CLOUDFLARE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+_CLOUDFLARE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _MAX_IMAGE_BYTES = 6 * 1024 * 1024
 _PENDING_TIMEOUT = timedelta(minutes=3)
 _FAILURE_COOLDOWN = timedelta(minutes=15)
-_PROMPT_VERSION = "holiday-art-v5"
+_PROMPT_VERSION = "holiday-art-v6"
 
 _HOLIDAY_MOODS = (
     (
@@ -276,16 +277,7 @@ def _build_prompt(country_code, holiday):
     )
 
 
-def _post_json(url, payload, headers=None, timeout=60):
-    request_headers = {"Content-Type": "application/json"}
-    if headers:
-        request_headers.update(headers)
-    request = Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=True).encode("utf-8"),
-        headers=request_headers,
-        method="POST",
-    )
+def _read_json_response(request, timeout):
     try:
         with urlopen(request, timeout=timeout) as response:
             response_body = response.read(_MAX_RESPONSE_BYTES + 1)
@@ -301,6 +293,46 @@ def _post_json(url, payload, headers=None, timeout=60):
     if not isinstance(result, dict):
         raise HolidayImageError("The image provider returned invalid data.")
     return result
+
+
+def _post_json(url, payload, headers=None, timeout=60):
+    request_headers = {"Content-Type": "application/json"}
+    if headers:
+        request_headers.update(headers)
+    request = Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=True).encode("utf-8"),
+        headers=request_headers,
+        method="POST",
+    )
+    return _read_json_response(request, timeout)
+
+
+def _post_multipart(url, fields, headers=None, timeout=60):
+    boundary = f"----renais-gin-{secrets.token_hex(16)}"
+    parts = []
+    for name, value in fields.items():
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    parts.append(f"--{boundary}--\r\n".encode("ascii"))
+
+    request_headers = {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+    }
+    if headers:
+        request_headers.update(headers)
+    request = Request(
+        url,
+        data=b"".join(parts),
+        headers=request_headers,
+        method="POST",
+    )
+    return _read_json_response(request, timeout)
 
 
 def _decode_image(encoded):
@@ -325,14 +357,15 @@ def _decode_image(encoded):
 
 
 def _generate_cloudflare_image(prompt, cache_key):
-    result = _post_json(
+    result = _post_multipart(
         (
             "https://api.cloudflare.com/client/v4/accounts/"
             f"{settings.AI_CLOUDFLARE_ACCOUNT_ID}/ai/run/{_CLOUDFLARE_MODEL}"
         ),
         {
             "prompt": prompt,
-            "steps": 4,
+            "width": 1024,
+            "height": 768,
             "seed": int(cache_key[:8], 16),
         },
         headers={

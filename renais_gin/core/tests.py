@@ -1,9 +1,10 @@
+import base64
 import json
 from datetime import date, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
@@ -33,7 +34,11 @@ from .services import (
     PersonalizationService,
     StoryCurationService,
 )
-from .holiday_images import HolidayImageError, _build_prompt
+from .holiday_images import (
+    HolidayImageError,
+    _build_prompt,
+    _generate_cloudflare_image,
+)
 
 
 User = get_user_model()
@@ -213,6 +218,46 @@ class HolidayImageApiTests(TestCase):
         self.assertIn("decorated evergreen tree", us_christmas_prompt)
         self.assertIn("civic action, dignity, service", mlk_prompt)
         self.assertIn("community service project", mlk_prompt)
+
+    @override_settings(
+        AI_CLOUDFLARE_ACCOUNT_ID="a" * 32,
+        AI_CLOUDFLARE_API_TOKEN="test-token",
+    )
+    @patch("core.holiday_images.urlopen")
+    def test_cloudflare_uses_flux2_klein_multipart_generation(
+        self,
+        mocked_urlopen,
+    ):
+        image_bytes = b"\xff\xd8\xffgenerated-image"
+        image_data = base64.b64encode(image_bytes).decode("ascii")
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "success": True,
+            "result": {"image": image_data},
+        }).encode("utf-8")
+        mocked_urlopen.return_value = response
+
+        generated = _generate_cloudflare_image(
+            "A grounded holiday gathering",
+            "a" * 64,
+        )
+
+        self.assertEqual(generated, (image_bytes, "image/jpeg", "jpg"))
+        request = mocked_urlopen.call_args.args[0]
+        self.assertIn(
+            "/@cf/black-forest-labs/flux-2-klein-4b",
+            request.full_url,
+        )
+        content_type = next(
+            value
+            for name, value in request.headers.items()
+            if name.lower() == "content-type"
+        )
+        self.assertTrue(content_type.startswith("multipart/form-data; boundary="))
+        self.assertIn(b'name="prompt"\r\n\r\nA grounded holiday gathering', request.data)
+        self.assertIn(b'name="width"\r\n\r\n1024', request.data)
+        self.assertIn(b'name="height"\r\n\r\n768', request.data)
+        self.assertIn(b'name="seed"\r\n\r\n2863311530', request.data)
 
     def post_image_request(self, client=None, payload=None):
         request_client = client or self.client
