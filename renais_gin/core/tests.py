@@ -158,7 +158,11 @@ class HolidayImageApiTests(TestCase):
         self.assertIn("Philippines", christmas_prompt)
         self.assertIn("peace, generosity, compassion", christmas_prompt)
         self.assertIn("parol star lanterns", christmas_prompt)
-        self.assertIn("Do not default to an empty night sky", christmas_prompt)
+        self.assertIn(
+            "Never make the sky, stars, moon, celestial effects, fireworks, or generic lights the main",
+            christmas_prompt,
+        )
+        self.assertIn("No sky-only compositions", christmas_prompt)
         self.assertIn(
             "Make the holiday's defining object, activity, or gathering the central visual focus",
             christmas_prompt,

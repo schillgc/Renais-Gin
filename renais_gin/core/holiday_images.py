@@ -26,7 +26,7 @@ _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _MAX_IMAGE_BYTES = 6 * 1024 * 1024
 _PENDING_TIMEOUT = timedelta(minutes=3)
 _FAILURE_COOLDOWN = timedelta(minutes=15)
-_PROMPT_VERSION = "holiday-art-v2"
+_PROMPT_VERSION = "holiday-art-v3"
 
 _HOLIDAY_MOODS = (
     (
@@ -222,11 +222,13 @@ def _build_prompt(country_code, holiday):
         "season accurately; do not assume snow or cold weather. If people "
         "appear, show a small, diverse, non-identifiable community sharing "
         "kindness or celebration. Make the holiday's defining object, activity, "
-        "or gathering the central visual focus. Do not default to an empty night "
-        "sky, stars, fireworks, or generic lights; use a sky event as the main "
-        "subject only when it is a defining celebration for this specific "
-        "holiday in this country. Otherwise, keep the sky secondary to the "
-        "locally meaningful celebration. Elegant editorial illustration, "
+        "or gathering the central visual focus. Keep the scene grounded and "
+        "foreground-led with its defining practice, objects, decorations, food, "
+        "crafts, architecture, or community gathering. Never make the sky, "
+        "stars, moon, celestial effects, fireworks, or generic lights the main "
+        "or only subject, regardless of holiday. If relevant, keep them small "
+        "and distant behind a clear grounded celebration. No sky-only "
+        "compositions. Elegant editorial illustration, "
         "landscape composition, warm natural light, thoughtful color, polished detail. "
         "No text, letters, logos, labels, watermark, alcohol, or recognizable "
         "faces. Decorative artwork only."
