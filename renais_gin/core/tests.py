@@ -1,16 +1,18 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 from datetime import date, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError
-from django.test import Client, TestCase, override_settings
+from django.db import IntegrityError, close_old_connections
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -37,6 +39,7 @@ from .services import (
 from .holiday_images import (
     HolidayImageError,
     _build_prompt,
+    _claim_cache_entry,
     _generate_cloudflare_image,
 )
 
@@ -153,6 +156,33 @@ class HolidayCalendarTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["holiday_country"], "")
+        self.assertEqual(response.context["holiday_geolocation_country"], "")
+
+    def test_dashboard_uses_supported_cloudflare_country_header(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("core:dashboard"),
+            HTTP_CF_IPCOUNTRY="GB",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["holiday_geolocation_country"],
+            "GB",
+        )
+        self.assertContains(response, 'data-geolocation-country="GB"')
+
+    def test_dashboard_ignores_unknown_cloudflare_country_header(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("core:dashboard"),
+            HTTP_CF_IPCOUNTRY="T1",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["holiday_geolocation_country"], "")
 
 
 class HolidayImageApiTests(TestCase):
@@ -427,6 +457,32 @@ class HolidayImageCleanupTests(TestCase):
                 self.assertFalse(
                     HolidayImageCache.objects.filter(pk=asset.pk).exists()
                 )
+
+
+class HolidayImageConcurrencyTests(TransactionTestCase):
+    def test_parallel_claims_create_one_pending_cache_entry(self):
+        worker_count = 6
+        start = Barrier(worker_count)
+        cache_key = "a" * 64
+
+        def claim():
+            close_old_connections()
+            try:
+                start.wait()
+                asset, status = _claim_cache_entry(cache_key)
+                return asset.pk, status
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            results = list(executor.map(lambda _: claim(), range(worker_count)))
+
+        self.assertEqual(len({asset_id for asset_id, _ in results}), 1)
+        self.assertEqual(sum(status == "claimed" for _, status in results), 1)
+        self.assertEqual(
+            HolidayImageCache.objects.filter(cache_key=cache_key).count(),
+            1,
+        )
 
 
 class PledgeReviewIntegrityTests(TestCase):

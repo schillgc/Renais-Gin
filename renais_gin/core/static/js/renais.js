@@ -141,14 +141,27 @@ function initializeHolidayExperience(hero) {
         }
     };
     const browserRegion = (() => {
-        try {
-            return getRegion(new Intl.Locale(navigator.language).region);
-        } catch {
-            return getRegion(navigator.language.match(/-([A-Za-z]{2})(?:-|$)/)?.[1]);
+        const locales = navigator.languages?.length
+            ? navigator.languages
+            : [navigator.language];
+        for (const locale of locales) {
+            try {
+                const region = getRegion(new Intl.Locale(locale).region);
+                if (region) {
+                    return region;
+                }
+            } catch {
+                const region = getRegion(locale.match(/-([A-Za-z]{2})(?:-|$)/)?.[1]);
+                if (region) {
+                    return region;
+                }
+            }
         }
+        return "";
     })();
     const initialRegion = getStoredRegion()
         || getRegion(hero.dataset.profileCountry)
+        || getRegion(hero.dataset.geolocationCountry)
         || browserRegion;
 
     let activeRequest = 0;

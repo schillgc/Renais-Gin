@@ -36,6 +36,7 @@
          data-holiday-image-endpoint="{% url 'core:api_holiday_image' %}"
          data-csrf-token="{{ holiday_csrf_token }}"
          data-profile-country="{{ holiday_country }}"
+         data-geolocation-country="{{ holiday_geolocation_country }}"
          aria-labelledby="holiday-heading">
     <div class="holiday-experience__panel">
         <div class="holiday-experience__header">
@@ -55,7 +56,7 @@
                     {% endfor %}
                 </select>
                 <p class="holiday-region-note" id="holiday-region-note">
-                    Starts from your profile or browser region. You can change it anytime; precise location is never requested.
+                    Starts from your saved selection, profile, or connection country; browser language is the fallback. You can change it anytime; precise location is never requested.
                 </p>
             </div>
         </div>

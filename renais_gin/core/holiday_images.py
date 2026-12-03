@@ -2,11 +2,13 @@
 
 import base64
 import binascii
+from contextlib import nullcontext
 from datetime import timedelta
 import hashlib
 import json
 import logging
 import secrets
+from threading import RLock
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -14,7 +16,7 @@ import pycountry
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import connections, transaction
 from django.utils import timezone
 
 from .models import AIUsageDailyQuota, AIUsageRecord, HolidayImageCache
@@ -28,6 +30,7 @@ _MAX_IMAGE_BYTES = 6 * 1024 * 1024
 _PENDING_TIMEOUT = timedelta(minutes=3)
 _FAILURE_COOLDOWN = timedelta(minutes=15)
 _PROMPT_VERSION = "holiday-art-v6"
+_SQLITE_WRITE_LOCK = RLock()
 
 _HOLIDAY_MOODS = (
     (
@@ -400,17 +403,18 @@ def _generate_local_image(prompt):
 
 def _reserve_cloudflare_quota():
     today = timezone.localdate()
-    with transaction.atomic():
+    with _database_write_lock():
         quota, _ = AIUsageDailyQuota.objects.get_or_create(
             provider="cloudflare",
             usage_date=today,
         )
-        quota = AIUsageDailyQuota.objects.select_for_update().get(pk=quota.pk)
-        if quota.image_request_count >= settings.HOLIDAY_IMAGE_DAILY_LIMIT:
-            return False
-        quota.image_request_count += 1
-        quota.save(update_fields=["image_request_count"])
-        return True
+        with transaction.atomic():
+            quota = AIUsageDailyQuota.objects.select_for_update().get(pk=quota.pk)
+            if quota.image_request_count >= settings.HOLIDAY_IMAGE_DAILY_LIMIT:
+                return False
+            quota.image_request_count += 1
+            quota.save(update_fields=["image_request_count"])
+            return True
 
 
 def _generate_image(country_code, holiday, cache_key, providers):
@@ -435,40 +439,41 @@ def _generate_image(country_code, holiday, cache_key, providers):
 
 def _claim_cache_entry(cache_key):
     now = timezone.now()
-    with transaction.atomic():
+    with _database_write_lock():
         asset, created = HolidayImageCache.objects.get_or_create(
             cache_key=cache_key,
         )
-        asset = HolidayImageCache.objects.select_for_update().get(pk=asset.pk)
+        with transaction.atomic():
+            asset = HolidayImageCache.objects.select_for_update().get(pk=asset.pk)
 
-        if (
-            asset.status == "ready"
-            and asset.image_file
-            and default_storage.exists(asset.image_file.name)
-        ):
-            return asset, "ready"
-        if (
-            asset.status == "pending"
-            and not created
-            and now - asset.updated_at < _PENDING_TIMEOUT
-        ):
-            return asset, "pending"
-        if (
-            asset.status == "failed"
-            and asset.retry_after
-            and asset.retry_after > now
-        ):
-            return asset, "failed"
+            if (
+                asset.status == "ready"
+                and asset.image_file
+                and default_storage.exists(asset.image_file.name)
+            ):
+                return asset, "ready"
+            if (
+                asset.status == "pending"
+                and not created
+                and now - asset.updated_at < _PENDING_TIMEOUT
+            ):
+                return asset, "pending"
+            if (
+                asset.status == "failed"
+                and asset.retry_after
+                and asset.retry_after > now
+            ):
+                return asset, "failed"
 
-        asset.status = "pending"
-        asset.retry_after = None
-        asset.save(update_fields=["status", "retry_after", "updated_at"])
-        return asset, "claimed"
+            asset.status = "pending"
+            asset.retry_after = None
+            asset.save(update_fields=["status", "retry_after", "updated_at"])
+            return asset, "claimed"
 
 
 def _reserve_user_request(user, provider):
     hour_ago = timezone.now() - timedelta(hours=1)
-    with transaction.atomic():
+    with _database_write_lock(), transaction.atomic():
         recent_requests = AIUsageRecord.objects.filter(
             user=user,
             feature="holiday_image",
@@ -484,15 +489,23 @@ def _reserve_user_request(user, provider):
 
 
 def _mark_failed(asset):
-    asset.status = "failed"
-    asset.retry_after = timezone.now() + _FAILURE_COOLDOWN
-    asset.save(update_fields=["status", "retry_after", "updated_at"])
+    with _database_write_lock(), transaction.atomic():
+        asset.status = "failed"
+        asset.retry_after = timezone.now() + _FAILURE_COOLDOWN
+        asset.save(update_fields=["status", "retry_after", "updated_at"])
 
 
 def _mark_rate_limited(asset):
-    asset.status = "failed"
-    asset.retry_after = timezone.now()
-    asset.save(update_fields=["status", "retry_after", "updated_at"])
+    with _database_write_lock(), transaction.atomic():
+        asset.status = "failed"
+        asset.retry_after = timezone.now()
+        asset.save(update_fields=["status", "retry_after", "updated_at"])
+
+
+def _database_write_lock():
+    if connections["default"].vendor == "sqlite":
+        return _SQLITE_WRITE_LOCK
+    return nullcontext()
 
 
 def get_or_generate_holiday_image(user, country_code, holiday):
@@ -532,20 +545,21 @@ def get_or_generate_holiday_image(user, country_code, holiday):
             ContentFile(image_bytes),
             save=False,
         )
-        asset.image_type = image_type
-        asset.provider = provider
-        asset.status = "ready"
-        asset.retry_after = None
-        asset.save(update_fields=[
-            "image_file",
-            "image_type",
-            "provider",
-            "status",
-            "retry_after",
-            "updated_at",
-        ])
-        usage_record.provider = provider
-        usage_record.save(update_fields=["provider"])
+        with _database_write_lock(), transaction.atomic():
+            asset.image_type = image_type
+            asset.provider = provider
+            asset.status = "ready"
+            asset.retry_after = None
+            asset.save(update_fields=[
+                "image_file",
+                "image_type",
+                "provider",
+                "status",
+                "retry_after",
+                "updated_at",
+            ])
+            usage_record.provider = provider
+            usage_record.save(update_fields=["provider"])
         return asset, "ready"
     except (HolidayImageError, OSError):
         _mark_failed(asset)

@@ -100,6 +100,10 @@ def dashboard(request):
     holiday_country = HolidayCalendarService.country_code_for(
         getattr(profile, "country", "")
     )
+    holiday_regions = HolidayCalendarService.supported_regions()
+    holiday_geolocation_country = request.headers.get("CF-IPCountry", "").strip().upper()
+    if holiday_geolocation_country not in holiday_regions:
+        holiday_geolocation_country = ""
 
     context = {
         'user_bottles': user_bottles,
@@ -109,7 +113,8 @@ def dashboard(request):
         'recommendations': recommendations,
         'metrics': metrics,
         'holiday_country': holiday_country,
-        'holiday_regions': HolidayCalendarService.supported_regions(),
+        'holiday_geolocation_country': holiday_geolocation_country,
+        'holiday_regions': holiday_regions,
         'holiday_csrf_token': get_token(request),
     }
 
