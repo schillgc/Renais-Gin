@@ -7,7 +7,11 @@
     <div class="col-lg-8">
         <div class="renais-card card">
             <div class="card-header">
-                <h1 class="h3 mb-0">Community Pledge Review</h1>
+                <h1 class="h3 mb-0">
+                    {% if review_stage == 'trusted' %}Trusted Pledge Review
+                    {% elif pledge.status == 'approved' %}Community Support
+                    {% else %}Community Pledge Review{% endif %}
+                </h1>
             </div>
             <div class="card-body">
                 <p class="text-muted mb-1">Submitted by {{ pledge.user.username }}</p>
@@ -16,15 +20,43 @@
                 <h2 class="h5">Impact plan</h2>
                 <p>{{ pledge.impact_plan|linebreaksbr }}</p>
 
-                {% if pledge.status == 'approved' or pledge.status == 'rejected' %}
+                {% if pledge.readiness_feedback %}
+                <div class="alert alert-secondary">
+                    <strong>Automated readiness feedback:</strong>
+                    {{ pledge.readiness_feedback|linebreaksbr }}
+                    {% if pledge.readiness_concerns %}
+                    <p class="mb-1 mt-2"><strong>Possible concerns for human review:</strong></p>
+                    <ul class="mb-2">
+                        {% for concern in pledge.readiness_concerns %}<li>{{ concern }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                    <p class="small mb-0 mt-2">These are preliminary AI flags, not legal or moral conclusions. No official Renais Gin or Emma Watson values rubric is configured.</p>
+                </div>
+                {% endif %}
+
+                {% if pledge.status == 'rejected' %}
                 <div class="alert alert-info">
                     This pledge is closed: <strong>{{ pledge.status|title }}</strong>.
                 </div>
                 {% elif user == pledge.user %}
                 <div class="alert alert-warning">You cannot review your own pledge.</div>
+                {% elif has_voted %}
+                <div class="alert alert-info">You have already voted on this pledge.</div>
                 {% else %}
+                <div class="alert alert-info">
+                    {% if review_stage == 'trusted' %}
+                    Independently review the pledge's good-faith intent and proposed benefit, and examine any AI concerns before deciding whether it may proceed to the community. The AI can miss issues; this is not a guarantee of legal compliance or anyone's endorsement.
+                    {% elif pledge.status == 'approved' %}
+                    This pledge has passed its three initial gates. Record additional community support; it does not change rebate eligibility or amount.
+                    {% else %}
+                    This is the community decision gate. One community approval is required after the readiness and trusted-review gates.
+                    {% endif %}
+                </div>
                 <form method="post" class="mt-4">
                     {% csrf_token %}
+                    {% if pledge.status == 'approved' %}
+                    <input type="hidden" name="approval" value="true">
+                    {% else %}
                     <div class="mb-3">
                         <label for="approval" class="form-label">Decision</label>
                         <select class="form-control" id="approval" name="approval" required>
@@ -32,12 +64,22 @@
                             <option value="false">Reject</option>
                         </select>
                     </div>
+                    {% endif %}
                     <div class="mb-3">
                         <label for="comments" class="form-label">Review note</label>
                         <textarea class="form-control" id="comments" name="comments" maxlength="2000" rows="4"></textarea>
                     </div>
-                    <button type="submit" class="btn renais-btn-primary">Submit review</button>
+                    <button type="submit" class="btn renais-btn-primary">
+                        {% if pledge.status == 'approved' %}Add support{% else %}Submit review{% endif %}
+                    </button>
                 </form>
+                {% endif %}
+
+                {% if pledge.status == 'approved' %}
+                <p class="small text-muted mt-3">
+                    Community approvals recorded: {{ community_support_count }}.
+                    This is a support count only; no rebate amount has been set or paid.
+                </p>
                 {% endif %}
             </div>
         </div>

@@ -70,6 +70,7 @@ class Bottle(models.Model):
 class KarmaPledge(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),
+        ('needs_trusted_review', 'Needs Trusted Review'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
         ('needs_review', 'Needs Review'),
@@ -93,8 +94,17 @@ class KarmaPledge(models.Model):
     validations = models.JSONField(default=list)
     timestamp = models.DateTimeField(auto_now_add=True)
     rebate_processed = models.BooleanField(default=False)
+    readiness_feedback = models.TextField(blank=True)
+    readiness_concerns = models.JSONField(default=list)
+    readiness_checked_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
+        permissions = [
+            (
+                "review_trusted_pledge",
+                "Can perform the trusted review stage for pledges",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=['user', 'bottle'],
@@ -121,6 +131,11 @@ class KarmaPledge(models.Model):
 
 
 class PledgeVote(models.Model):
+    STAGE_CHOICES = [
+        ("trusted_review", "Trusted review"),
+        ("community", "Community review"),
+    ]
+
     pledge = models.ForeignKey(
         KarmaPledge,
         on_delete=models.CASCADE,
@@ -128,6 +143,11 @@ class PledgeVote(models.Model):
     )
     voter = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pledge_votes')
     approval = models.BooleanField()
+    stage = models.CharField(
+        max_length=20,
+        choices=STAGE_CHOICES,
+        default="community",
+    )
     comments = models.TextField(blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
@@ -179,6 +199,7 @@ class AIUsageRecord(models.Model):
     ]
     FEATURE_CHOICES = [
         ("pledge_coach", "Pledge coach"),
+        ("pledge_readiness", "Pledge readiness review"),
         ("holiday_image", "Holiday image"),
     ]
 

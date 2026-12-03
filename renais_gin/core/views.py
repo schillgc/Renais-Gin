@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import RequestDataTooBig
+from django.core.exceptions import PermissionDenied, RequestDataTooBig
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q
@@ -20,7 +20,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
-from .ai import AIServiceError, generate_pledge_coaching
+from .ai import (
+    AIServiceError,
+    assess_pledge_readiness,
+    generate_pledge_coaching,
+)
 from .forms import (
     BottleRegistrationForm,
     CommunityCircleForm,
@@ -74,7 +78,16 @@ def dashboard(request):
             )
         )
     )
-    user_pledges = KarmaPledge.objects.filter(user=request.user).select_related('bottle')
+    user_pledges = (
+        KarmaPledge.objects.filter(user=request.user)
+        .annotate(
+            community_support_count=Count(
+                "votes",
+                filter=Q(votes__stage="community", votes__approval=True),
+            )
+        )
+        .select_related("bottle")
+    )
     review_exists = PledgeVote.objects.filter(
         pledge_id=OuterRef("pk"),
         voter=request.user,
@@ -84,9 +97,39 @@ def dashboard(request):
         .exclude(user=request.user)
         .annotate(has_reviewed=Exists(review_exists))
         .filter(has_reviewed=False)
+        .annotate(
+            community_support_count=Count(
+                "votes",
+                filter=Q(votes__stage="community", votes__approval=True),
+            )
+        )
         .select_related("user", "bottle")
         .order_by("timestamp", "pk")[:10]
     )
+    supportable_pledges = (
+        KarmaPledge.objects.filter(status="approved")
+        .exclude(user=request.user)
+        .annotate(has_reviewed=Exists(review_exists))
+        .filter(has_reviewed=False)
+        .annotate(
+            community_support_count=Count(
+                "votes",
+                filter=Q(votes__stage="community", votes__approval=True),
+            )
+        )
+        .select_related("user", "bottle")
+        .order_by("-timestamp", "pk")[:10]
+    )
+    trusted_reviewable_pledges = KarmaPledge.objects.none()
+    if request.user.has_perm("core.review_trusted_pledge"):
+        trusted_reviewable_pledges = (
+            KarmaPledge.objects.filter(status="needs_trusted_review")
+            .exclude(user=request.user)
+            .annotate(has_reviewed=Exists(review_exists))
+            .filter(has_reviewed=False)
+            .select_related("user", "bottle")
+            .order_by("timestamp", "pk")[:10]
+        )
     bottles_without_pledges = user_bottles.filter(has_pledge=False)
 
     # Get personalized recommendations
@@ -124,6 +167,8 @@ def dashboard(request):
         'user_pledges': user_pledges,
         'bottles_without_pledges': bottles_without_pledges,
         'reviewable_pledges': reviewable_pledges,
+        'supportable_pledges': supportable_pledges,
+        'trusted_reviewable_pledges': trusted_reviewable_pledges,
         'recommendations': recommendations,
         'metrics': metrics,
         'holiday_country': holiday_country,
@@ -160,7 +205,7 @@ def register_bottle(request):
 
 @login_required
 def submit_pledge(request, bottle_id):
-    """Submit a karma pledge for a bottle"""
+    """Run the consent-based readiness gate before trusted review."""
     bottle = get_object_or_404(Bottle, bottle_id=bottle_id, registered_to=request.user)
 
     if KarmaPledge.objects.filter(user=request.user, bottle=bottle).exists():
@@ -169,30 +214,123 @@ def submit_pledge(request, bottle_id):
         return redirect('core:dashboard')
 
     form = PledgeSubmissionForm(request.POST or None)
+    readiness_feedback = ""
+    readiness_concerns = []
     if request.method == 'POST' and form.is_valid():
-        pledge = form.save(commit=False)
-        pledge.user = request.user
-        pledge.bottle = bottle
-        pledge.impact_type = PledgeClassificationService.classify_impact_type(
-            pledge.impact_plan
-        )
-        pledge.status = 'needs_review'
-        try:
-            with transaction.atomic():
-                pledge.save()
-        except IntegrityError:
-            messages.error(request, 'You have already submitted a pledge for this bottle.')
-            return redirect('core:dashboard')
+        if not settings.AI_ENABLED:
+            form.add_error(
+                None,
+                "Automated pledge-readiness review is unavailable on this site.",
+            )
+        elif not form.cleaned_data["ai_consent"]:
+            form.add_error(
+                "ai_consent",
+                "Consent is required for the configured provider to review this draft.",
+            )
+        elif not _reserve_ai_request(
+            request.user,
+            settings.AI_PROVIDER,
+            "pledge_readiness",
+        ):
+            form.add_error(
+                None,
+                "The AI review limit has been reached. Try again later.",
+            )
+        else:
+            try:
+                readiness = assess_pledge_readiness(
+                    form.cleaned_data["pledge_text"],
+                    form.cleaned_data["impact_plan"],
+                )
+            except AIServiceError:
+                logger.warning(
+                    "Pledge readiness provider request failed (%s).",
+                    settings.AI_PROVIDER,
+                )
+                form.add_error(
+                    None,
+                    "Automated readiness review is temporarily unavailable; "
+                    "your pledge was not submitted.",
+                )
+            else:
+                readiness_feedback = readiness["feedback"]
+                readiness_concerns = readiness["concerns"]
+                if not readiness["ready"]:
+                    form.add_error(
+                        None,
+                        "Revise your draft using the suggestions below, then submit it again.",
+                    )
+                else:
+                    pledge = form.save(commit=False)
+                    pledge.user = request.user
+                    pledge.bottle = bottle
+                    pledge.impact_type = PledgeClassificationService.classify_impact_type(
+                        pledge.impact_plan
+                    )
+                    pledge.status = 'needs_trusted_review'
+                    pledge.readiness_feedback = readiness_feedback
+                    pledge.readiness_concerns = readiness["concerns"]
+                    pledge.readiness_checked_at = timezone.now()
+                    try:
+                        with transaction.atomic():
+                            pledge.save()
+                    except IntegrityError:
+                        messages.error(
+                            request,
+                            'You have already submitted a pledge for this bottle.',
+                        )
+                        return redirect('core:dashboard')
 
-        messages.success(request, 'Pledge submitted successfully! It will now be reviewed by the community.')
-        return redirect('core:dashboard')
+                    messages.success(
+                        request,
+                        "The readiness check passed. Your pledge is awaiting "
+                        "an authorized trusted review.",
+                    )
+                    return redirect('core:dashboard')
 
     return render(request, 'core/submit_pledge.html', {
         'bottle': bottle,
         'form': form,
+        'readiness_feedback': readiness_feedback,
+        'readiness_concerns': readiness_concerns,
         'ai_enabled': settings.AI_ENABLED,
         'ai_provider': settings.AI_PROVIDER,
     })
+
+
+def _reserve_ai_request(user, provider, feature):
+    """Atomically reserve a provider request against per-user and daily limits."""
+    now = timezone.now()
+    hour_start = now - timedelta(hours=1)
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=user.pk)
+        user_request_count = AIUsageRecord.objects.filter(
+            user=user,
+            feature=feature,
+            requested_at__gte=hour_start,
+        ).count()
+        provider_quota, _ = AIUsageDailyQuota.objects.get_or_create(
+            provider=provider,
+            usage_date=timezone.localdate(now),
+        )
+        provider_quota = AIUsageDailyQuota.objects.select_for_update().get(
+            pk=provider_quota.pk
+        )
+        if (
+            user_request_count >= settings.AI_REQUEST_LIMIT_PER_USER_HOUR
+            or provider_quota.request_count
+            >= settings.AI_REQUEST_LIMIT_PER_PROVIDER_DAY
+        ):
+            return False
+        provider_quota.request_count += 1
+        provider_quota.save(update_fields=["request_count"])
+        AIUsageRecord.objects.create(
+            user=user,
+            provider=provider,
+            feature=feature,
+            requested_at=now,
+        )
+    return True
 
 
 @login_required
@@ -234,39 +372,11 @@ def ai_pledge_coach(request):
             status=400,
         )
 
-    now = timezone.now()
-    hour_start = now - timedelta(hours=1)
     provider = settings.AI_PROVIDER
-    with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        user_request_count = AIUsageRecord.objects.filter(
-            user=request.user,
-            feature="pledge_coach",
-            requested_at__gte=hour_start,
-        ).count()
-        provider_quota, _ = AIUsageDailyQuota.objects.get_or_create(
-            provider=provider,
-            usage_date=timezone.localdate(now),
-        )
-        provider_quota = AIUsageDailyQuota.objects.select_for_update().get(
-            pk=provider_quota.pk
-        )
-        if (
-            user_request_count >= settings.AI_REQUEST_LIMIT_PER_USER_HOUR
-            or provider_quota.request_count
-            >= settings.AI_REQUEST_LIMIT_PER_PROVIDER_DAY
-        ):
-            return JsonResponse(
-                {"error": "The AI usage limit has been reached. Try again later."},
-                status=429,
-            )
-        provider_quota.request_count += 1
-        provider_quota.save(update_fields=["request_count"])
-        AIUsageRecord.objects.create(
-            user=request.user,
-            provider=provider,
-            feature="pledge_coach",
-            requested_at=now,
+    if not _reserve_ai_request(request.user, provider, "pledge_coach"):
+        return JsonResponse(
+            {"error": "The AI usage limit has been reached. Try again later."},
+            status=429,
         )
 
     try:
@@ -287,7 +397,7 @@ def ai_pledge_coach(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def validate_pledge(request, pledge_id):
-    """Record one independent community review per account."""
+    """Record the authorized reviewer gate or a community support vote."""
     pledge = get_object_or_404(KarmaPledge, id=pledge_id)
 
     if request.method == 'POST':
@@ -304,7 +414,13 @@ def validate_pledge(request, pledge_id):
                 messages.error(request, 'You cannot validate your own pledge.')
                 return redirect('core:dashboard')
 
-            if pledge.status in ('approved', 'rejected'):
+            if pledge.status == "needs_trusted_review":
+                if not request.user.has_perm("core.review_trusted_pledge"):
+                    raise PermissionDenied
+                stage = "trusted_review"
+            elif pledge.status in ("pending", "needs_review", "approved"):
+                stage = "community"
+            else:
                 messages.error(request, 'This pledge is already closed for review.')
                 return redirect('core:dashboard')
 
@@ -317,12 +433,19 @@ def validate_pledge(request, pledge_id):
                 messages.error(request, 'Choose whether to approve or reject this pledge.')
                 return redirect('core:dashboard')
             approval = approval_value == 'true'
+            if pledge.status == "approved" and not approval:
+                messages.error(
+                    request,
+                    "Approved pledges accept additional support votes only.",
+                )
+                return redirect('core:dashboard')
 
             comments = request.POST.get('comments', '')
             PledgeVote.objects.create(
                 pledge=pledge,
                 voter=request.user,
                 approval=approval,
+                stage=stage,
                 comments=comments[:2000],
             )
             validations = list(pledge.validations or [])
@@ -330,28 +453,48 @@ def validate_pledge(request, pledge_id):
                 'validator_id': request.user.id,
                 'validator_username': request.user.username,
                 'approval': approval,
+                'stage': stage,
                 'comments': comments[:2000],
                 'timestamp': timezone.now().isoformat(),
             })
             pledge.validations = validations
             vote_counts = PledgeVote.objects.filter(pledge=pledge).aggregate(
                 approvals=Count("pk", filter=Q(approval=True)),
-                rejections=Count("pk", filter=Q(approval=False)),
+                community_rejections=Count(
+                    "pk",
+                    filter=Q(stage="community", approval=False),
+                ),
             )
-            approval_count = vote_counts["approvals"]
-            pledge.approvals = approval_count
+            pledge.approvals = vote_counts["approvals"]
 
-            if approval_count >= 3:
-                pledge.status = 'approved'
+            if stage == "trusted_review":
+                if approval:
+                    pledge.status = "needs_review"
+                    messages.success(
+                        request,
+                        "Trusted review passed. The pledge is now open for community review.",
+                    )
+                else:
+                    pledge.status = "rejected"
+                    messages.success(request, "Trusted review declined the pledge.")
+            elif pledge.status == "approved":
                 messages.success(
                     request,
-                    'Pledge approved by the community. No rebate has been processed; '
-                    'this prototype has no payment integration.'
+                    "Community support recorded. Support does not change rebate eligibility "
+                    "or amount.",
+                )
+            elif approval:
+                pledge.status = "approved"
+                messages.success(
+                    request,
+                    "All three initial review gates passed. The pledge is eligible for "
+                    "rebate processing, but no rebate has been processed and this prototype "
+                    "has no payment integration or defined rebate amount.",
                 )
             else:
-                messages.success(request, 'Validation recorded successfully.')
-            if vote_counts["rejections"] >= 3:
-                pledge.status = 'rejected'
+                messages.success(request, 'Community review recorded successfully.')
+                if vote_counts["community_rejections"] >= 3:
+                    pledge.status = "rejected"
 
             pledge.save(update_fields=['validations', 'approvals', 'status'])
 
@@ -360,9 +503,28 @@ def validate_pledge(request, pledge_id):
     if request.user == pledge.user:
         messages.error(request, 'You cannot validate your own pledge.')
         return redirect('core:dashboard')
+    if (
+        pledge.status == "needs_trusted_review"
+        and not request.user.has_perm("core.review_trusted_pledge")
+    ):
+        raise PermissionDenied
 
     context = {
         'pledge': pledge,
+        'review_stage': (
+            "trusted"
+            if pledge.status == "needs_trusted_review"
+            else "community"
+        ),
+        'has_voted': PledgeVote.objects.filter(
+            pledge=pledge,
+            voter=request.user,
+        ).exists(),
+        'community_support_count': PledgeVote.objects.filter(
+            pledge=pledge,
+            stage="community",
+            approval=True,
+        ).count(),
     }
 
     return render(request, 'core/validate_pledge.html', context)

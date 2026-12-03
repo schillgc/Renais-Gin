@@ -48,17 +48,16 @@ jobs:
           python-version: "3.12"
       - name: Generate ephemeral CI signing key
         run: |
-          python - <<'PY' >> "$GITHUB_ENV"
-          import secrets
-          print(f"DJANGO_SECRET_KEY={secrets.token_urlsafe(64)}")
-          PY
+          key="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          echo "::add-mask::$key"
+          echo "DJANGO_SECRET_KEY=$key" >> "$GITHUB_ENV"
       - name: Build focused dependency set from project requirements
         run: |
           python - <<'PY'
           from pathlib import Path
 
           wanted = {
-              "Django", "Pillow", "qrcode", "redis", "reportlab",
+              "Django", "holidays", "Pillow", "pycountry", "qrcode", "redis", "reportlab",
               "gunicorn", "celery",
           }
           requirements = Path("../requirements.txt").read_text(encoding="utf-8").splitlines()
@@ -92,6 +91,8 @@ jobs:
           import django
           import celery
           import gunicorn
+          import holidays
+          import pycountry
           import redis
           import reportlab
           from PIL import Image
@@ -100,6 +101,8 @@ jobs:
           print("Django:", django.get_version())
           print("Celery:", celery.__version__)
           print("Gunicorn:", gunicorn.__version__)
+          print("holidays:", holidays.__version__)
+          print("pycountry:", pycountry.__version__)
           print("Redis:", redis.__version__)
           print("ReportLab:", reportlab.Version)
           print("Pillow:", Image.__version__)
