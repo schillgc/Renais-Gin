@@ -189,6 +189,7 @@ def _generate_readiness_with_ollama(pledge_text, impact_plan):
             ],
             "format": "json",
             "stream": False,
+            "think": False,
             "options": {
                 "temperature": 0.1,
                 "num_predict": 350,
