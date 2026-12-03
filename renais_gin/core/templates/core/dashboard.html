@@ -171,11 +171,34 @@
     </div>
 </div>
 
+{% if trusted_reviewable_pledges %}
+<div class="row mt-5" id="trusted-review-queue">
+    <div class="col-12">
+        <h2 class="mb-2">Pledges awaiting trusted review</h2>
+        <p class="text-muted">This queue is visible only to accounts with the trusted-review permission.</p>
+        <div class="row">
+            {% for pledge in trusted_reviewable_pledges %}
+            <div class="col-md-6 mb-4">
+                <article class="renais-card card h-100">
+                    <div class="card-body">
+                        <h3 class="h5">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h3>
+                        <p class="text-muted">Submitted by {{ pledge.user.username }} · {{ pledge.timestamp|date:"M d, Y" }}</p>
+                        <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
+                        <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Review pledge</a>
+                    </div>
+                </article>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Community Review Queue -->
 <div class="row mt-5" id="community-review-queue">
     <div class="col-12">
         <h2 class="mb-2">Community pledges to review</h2>
-        <p class="text-muted">Review one pledge at a time. Votes are community feedback, not verified impact or payment approval.</p>
+        <p class="text-muted">Only pledges that passed readiness and trusted review appear here. One approval is required; extra approvals are counted as support.</p>
         {% if reviewable_pledges %}
         <div class="row">
             {% for pledge in reviewable_pledges %}
@@ -189,6 +212,7 @@
                         <p class="text-muted">Submitted by {{ pledge.user.username }} · {{ pledge.timestamp|date:"M d, Y" }}</p>
                         <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
                         <p class="small text-muted">Focus: {{ pledge.get_impact_type_display }}</p>
+                        <p class="small text-muted">Community support: {{ pledge.community_support_count }}</p>
                         <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Review pledge</a>
                     </div>
                 </article>
@@ -200,6 +224,30 @@
         {% endif %}
     </div>
 </div>
+
+{% if supportable_pledges %}
+<div class="row mt-5" id="community-support-queue">
+    <div class="col-12">
+        <h2 class="mb-2">Support approved pledges</h2>
+        <p class="text-muted">Additional approvals are recorded as community support only; they do not change rebate eligibility or amount.</p>
+        <div class="row">
+            {% for pledge in supportable_pledges %}
+            <div class="col-md-6 mb-4">
+                <article class="renais-card card h-100">
+                    <div class="card-body">
+                        <h3 class="h5">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h3>
+                        <p class="text-muted">Submitted by {{ pledge.user.username }}</p>
+                        <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
+                        <p class="small text-muted">Community support: {{ pledge.community_support_count }}</p>
+                        <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Add support</a>
+                    </div>
+                </article>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <!-- Recent Pledges -->
 <div class="row mt-5">
@@ -224,8 +272,12 @@
                         </p>
                         {% if pledge.status == 'approved' %}
                         <div class="alert alert-success">
-                            <small>Community approved. No payment or verified external outcome is implied.</small>
+                            <small>Eligible for rebate processing after all three initial gates. Community support: {{ pledge.community_support_count }}. No rebate amount or payment integration is configured.</small>
                         </div>
+                        {% elif pledge.status == 'needs_trusted_review' %}
+                        <p class="small text-muted">Automated readiness passed; awaiting trusted review.</p>
+                        {% elif pledge.status == 'needs_review' %}
+                        <p class="small text-muted">Trusted review passed; awaiting community approval.</p>
                         {% endif %}
                     </div>
                 </div>

@@ -608,7 +608,7 @@ h1, h2, h3, h4, h5, h6 {
     height: 100%;
     background-color: var(--renais-gold);
     border-radius: 4px;
-    width: 33%; /* First step completed */
+    width: 25%; /* First of four steps completed */
     transition: width 0.5s ease;
 }
 

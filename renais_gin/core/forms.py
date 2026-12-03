@@ -22,6 +22,11 @@ class BottleRegistrationForm(forms.Form):
 
 
 class PledgeSubmissionForm(forms.ModelForm):
+    ai_consent = forms.BooleanField(
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+
     class Meta:
         model = KarmaPledge
         fields = ['pledge_text', 'impact_plan']

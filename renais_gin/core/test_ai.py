@@ -5,7 +5,11 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from .ai import AIServiceError, generate_pledge_coaching
+from .ai import (
+    AIServiceError,
+    assess_pledge_readiness,
+    generate_pledge_coaching,
+)
 from .models import AIUsageDailyQuota, AIUsageRecord
 
 
@@ -161,6 +165,50 @@ class PledgeCoachEndpointTests(TestCase):
 
 
 class AIProviderTests(TestCase):
+    @override_settings(
+        AI_PROVIDER="ollama",
+        AI_OLLAMA_BASE_URL="http://127.0.0.1:11434",
+        AI_OLLAMA_MODEL="gemma3:4b",
+    )
+    @patch(
+        "core.ai._post_json",
+        return_value={
+            "message": {
+                "content": json.dumps({
+                    "ready": True,
+                    "concerns": ["Confirm permission with the garden organizer."],
+                    "feedback": "Clear enough for trusted review.",
+                })
+            }
+        },
+    )
+    def test_readiness_review_returns_validated_risk_flags(self, post_json):
+        result = assess_pledge_readiness("A pledge", "A plan")
+
+        self.assertTrue(result["ready"])
+        self.assertEqual(
+            result["concerns"],
+            ["Confirm permission with the garden organizer."],
+        )
+        self.assertEqual(result["feedback"], "Clear enough for trusted review.")
+        args, _ = post_json.call_args
+        self.assertEqual(args[1]["format"], "json")
+        self.assertIn("potentially unlawful activity", args[1]["messages"][0]["content"])
+        self.assertIn("not an official Renais Gin policy", args[1]["messages"][0]["content"])
+
+    @override_settings(AI_PROVIDER="ollama")
+    @patch(
+        "core.ai._post_json",
+        return_value={
+            "message": {
+                "content": '{"ready":"yes","concerns":[],"feedback":"Not valid"}'
+            }
+        },
+    )
+    def test_readiness_review_rejects_malformed_decision(self, post_json):
+        with self.assertRaises(AIServiceError):
+            assess_pledge_readiness("A pledge", "A plan")
+
     @override_settings(
         AI_PROVIDER="ollama",
         AI_OLLAMA_BASE_URL="http://127.0.0.1:11434",

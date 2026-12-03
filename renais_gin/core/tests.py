@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections
@@ -16,6 +17,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from .ai import AIServiceError
 from .forms import PDFUploadForm, PledgeSubmissionForm
 from .models import (
     AIUsageDailyQuota,
@@ -547,7 +549,44 @@ class PledgeReviewIntegrityTests(TestCase):
             registered_to=self.author,
         )
 
-    def test_valid_pledges_always_reach_community_review(self):
+    @override_settings(AI_ENABLED=True, AI_PROVIDER="ollama")
+    @patch(
+        "core.views.assess_pledge_readiness",
+        return_value={
+            "ready": True,
+            "concerns": ["Double-check that the volunteer site has permission."],
+            "feedback": "Clear enough for trusted human review.",
+        },
+    )
+    def test_valid_pledge_passes_readiness_and_enters_trusted_review(
+        self,
+        assess_readiness,
+    ):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+            {
+                "pledge_text": "I intend to attend the neighborhood meeting next month.",
+                "impact_plan": "I will show up and write down one practical change.",
+                "ai_consent": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        pledge = KarmaPledge.objects.get(user=self.author, bottle=self.bottle)
+        self.assertEqual(pledge.status, "needs_trusted_review")
+        self.assertEqual(pledge.approvals, 0)
+        self.assertFalse(pledge.rebate_processed)
+        self.assertEqual(
+            pledge.readiness_concerns,
+            ["Double-check that the volunteer site has permission."],
+        )
+        self.assertIsNotNone(pledge.readiness_checked_at)
+        assess_readiness.assert_called_once()
+
+    @override_settings(AI_ENABLED=True, AI_PROVIDER="ollama")
+    @patch("core.views.assess_pledge_readiness")
+    def test_missing_ai_consent_never_sends_or_saves_pledge(self, assess_readiness):
         self.client.force_login(self.author)
         response = self.client.post(
             reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
@@ -557,10 +596,158 @@ class PledgeReviewIntegrityTests(TestCase):
             },
         )
 
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(KarmaPledge.objects.filter(user=self.author).exists())
+        assess_readiness.assert_not_called()
+
+    @override_settings(AI_ENABLED=True, AI_PROVIDER="ollama")
+    @patch(
+        "core.views.assess_pledge_readiness",
+        return_value={
+            "ready": False,
+            "concerns": ["The plan does not explain who will benefit."],
+            "feedback": "Name the action, timeframe, and intended beneficiary.",
+        },
+    )
+    def test_readiness_failure_returns_actionable_feedback_without_submission(
+        self,
+        assess_readiness,
+    ):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+            {
+                "pledge_text": "I intend to attend the neighborhood meeting next month.",
+                "impact_plan": "I will show up and write down one practical change.",
+                "ai_consent": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["readiness_feedback"],
+            assess_readiness.return_value["feedback"],
+        )
+        self.assertContains(response, "Name the action, timeframe")
+        self.assertContains(response, "The plan does not explain who will benefit.")
+        self.assertFalse(KarmaPledge.objects.filter(user=self.author).exists())
+
+    @override_settings(AI_ENABLED=False)
+    def test_readiness_gate_fails_closed_when_ai_is_disabled(self):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+            {
+                "pledge_text": "I intend to attend the neighborhood meeting next month.",
+                "impact_plan": "I will show up and write down one practical change.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(KarmaPledge.objects.filter(user=self.author).exists())
+        self.assertContains(response, "Automated pledge-readiness review is unavailable")
+
+    @override_settings(AI_ENABLED=True, AI_PROVIDER="ollama")
+    @patch(
+        "core.views.assess_pledge_readiness",
+        side_effect=AIServiceError("provider internals must not be shown"),
+    )
+    def test_readiness_provider_failure_does_not_save_pledge(self, assess_readiness):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+            {
+                "pledge_text": "I intend to attend the neighborhood meeting next month.",
+                "impact_plan": "I will show up and write down one practical change.",
+                "ai_consent": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(KarmaPledge.objects.filter(user=self.author).exists())
+        self.assertContains(response, "your pledge was not submitted")
+        self.assertNotContains(response, "provider internals")
+        assess_readiness.assert_called_once()
+
+    def test_trusted_review_permission_is_required_and_pass_advances_to_community(self):
+        pledge = KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-TRUSTED-GATE",
+            user=self.author,
+            bottle=self.bottle,
+            pledge_text="A pledge with a concrete and feasible action",
+            impact_plan="A plan with a clear timeline and outcome",
+            status="needs_trusted_review",
+            readiness_feedback="Clear enough for trusted review.",
+            readiness_concerns=["Confirm that the volunteer site has permission."],
+        )
+        url = reverse("core:validate_pledge", args=[pledge.pk])
+        self.client.force_login(self.reviewers[0])
+
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        permission = Permission.objects.get(
+            content_type__app_label="core",
+            codename="review_trusted_pledge",
+        )
+        self.reviewers[0].user_permissions.add(permission)
+        review_page = self.client.get(url)
+        self.assertEqual(review_page.status_code, 200)
+        self.assertContains(review_page, "Confirm that the volunteer site has permission.")
+        response = self.client.post(
+            url,
+            {"approval": "true", "comments": "Good faith and feasible."},
+        )
+
         self.assertEqual(response.status_code, 302)
-        pledge = KarmaPledge.objects.get(user=self.author, bottle=self.bottle)
+        pledge.refresh_from_db()
         self.assertEqual(pledge.status, "needs_review")
-        self.assertEqual(pledge.approvals, 0)
+        vote = PledgeVote.objects.get(pledge=pledge)
+        self.assertEqual(vote.stage, "trusted_review")
+        self.assertTrue(vote.approval)
+
+        self.client.force_login(self.reviewers[1])
+        response = self.client.post(
+            url,
+            {"approval": "true", "comments": "Community support"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        pledge.refresh_from_db()
+        self.assertEqual(pledge.status, "approved")
+        self.assertFalse(pledge.rebate_processed)
+
+    def test_community_approval_qualifies_and_extra_votes_only_add_support(self):
+        pledge = KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-SUPPORT-COUNT",
+            user=self.author,
+            bottle=self.bottle,
+            pledge_text="A pledge with a concrete and feasible action",
+            impact_plan="A plan with a clear timeline and outcome",
+            status="needs_review",
+        )
+        url = reverse("core:validate_pledge", args=[pledge.pk])
+
+        self.client.force_login(self.reviewers[0])
+        self.client.post(url, {"approval": "true", "comments": "Support"})
+        pledge.refresh_from_db()
+        self.assertEqual(pledge.status, "approved")
+        self.assertFalse(pledge.rebate_processed)
+
+        self.client.force_login(self.reviewers[1])
+        response = self.client.post(url, {"approval": "true", "comments": "More support"})
+
+        self.assertEqual(response.status_code, 302)
+        pledge.refresh_from_db()
+        self.assertEqual(pledge.status, "approved")
+        self.assertEqual(pledge.approvals, 2)
+        self.assertEqual(
+            PledgeVote.objects.filter(
+                pledge=pledge,
+                stage="community",
+                approval=True,
+            ).count(),
+            2,
+        )
         self.assertFalse(pledge.rebate_processed)
 
     def test_each_account_can_validate_a_pledge_only_once(self):
