@@ -183,8 +183,35 @@ class HolidayCalendarTests(TestCase):
             response,
             '<option value="EH">Western Sahara</option>',
         )
-        region_names = [name for _, name in response.context["holiday_regions"]]
+        options = response.context["holiday_regions"]
+        region_codes = [code for code, _ in options]
+        region_names = [name for _, name in options]
         self.assertEqual(region_names, sorted(region_names, key=str.casefold))
+        self.assertEqual(
+            len(region_names),
+            len({name.casefold() for name in region_names}),
+        )
+        self.assertIn("GB", region_codes)
+        self.assertNotIn("UK", region_codes)
+        self.assertIn(
+            ("CD", "Democratic Republic of the Congo"),
+            options,
+        )
+        self.assertIn(("CG", "Republic of the Congo"), options)
+        self.assertIn(
+            ("FM", "Federated States of Micronesia"),
+            options,
+        )
+
+    def test_dashboard_normalizes_legacy_uk_profile_to_iso_code(self):
+        self.user.userprofile.country = "UK"
+        self.user.userprofile.save(update_fields=["country"])
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["holiday_country"], "GB")
 
     def test_dashboard_ignores_unknown_cloudflare_country_header(self):
         self.client.force_login(self.user)

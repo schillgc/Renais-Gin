@@ -80,7 +80,12 @@ _HOLIDAY_MOODS = (
 )
 
 _COUNTRY_NAME_OVERRIDES = {
+    "CD": "Democratic Republic of the Congo",
+    "CG": "Republic of the Congo",
     "EH": "Western Sahara",
+    "FM": "Federated States of Micronesia",
+    "KP": "North Korea",
+    "KR": "South Korea",
     "UK": "United Kingdom",
     "XK": "Kosovo",
 }

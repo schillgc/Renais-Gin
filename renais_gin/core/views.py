@@ -97,20 +97,25 @@ def dashboard(request):
         profile = request.user.userprofile
     except UserProfile.DoesNotExist:
         profile = None
+    holiday_region_codes = HolidayCalendarService.supported_regions()
     holiday_country = HolidayCalendarService.country_code_for(
         getattr(profile, "country", "")
     )
-    holiday_region_codes = HolidayCalendarService.supported_regions()
+    if holiday_country == "UK" and "GB" in holiday_region_codes:
+        holiday_country = "GB"
     holiday_regions = sorted(
         (
             (country_code, country_display_name(country_code))
             for country_code in holiday_region_codes
+            if country_code != "UK" or "GB" not in holiday_region_codes
         ),
         key=lambda region: region[1].casefold(),
     )
     holiday_geolocation_country = (
         request.headers.get("CF-IPCountry", "").strip().upper()
     )
+    if holiday_geolocation_country == "UK" and "GB" in holiday_region_codes:
+        holiday_geolocation_country = "GB"
     if holiday_geolocation_country not in holiday_region_codes:
         holiday_geolocation_country = ""
 
