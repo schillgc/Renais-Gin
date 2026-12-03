@@ -125,46 +125,13 @@ h1, h2, h3, h4, h5, h6 {
     pointer-events: none;
     opacity: 0.8;
     background:
-        radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.2) 0 2px, transparent 3px),
-        radial-gradient(circle at 86% 32%, rgba(255, 255, 255, 0.18) 0 2px, transparent 3px),
-        radial-gradient(circle at 72% 82%, rgba(255, 255, 255, 0.15) 0 2px, transparent 3px);
+        radial-gradient(ellipse at 12% 100%, rgba(198, 164, 103, 0.2), transparent 34%),
+        radial-gradient(ellipse at 88% 100%, rgba(138, 154, 91, 0.2), transparent 36%);
 }
 
 .dashboard-hero__content {
     position: relative;
     z-index: 1;
-}
-
-.dashboard-hero[data-season="winter"] .dashboard-hero__decoration {
-    background:
-        radial-gradient(circle at 16% 22%, rgba(220, 239, 255, 0.38) 0 2px, transparent 3px),
-        radial-gradient(circle at 84% 31%, rgba(220, 239, 255, 0.3) 0 3px, transparent 4px),
-        radial-gradient(circle at 70% 78%, rgba(220, 239, 255, 0.3) 0 2px, transparent 3px);
-}
-
-.dashboard-hero[data-season="spring"] .dashboard-hero__decoration {
-    background:
-        radial-gradient(ellipse at 12% 25%, rgba(236, 191, 197, 0.32), transparent 25%),
-        radial-gradient(ellipse at 88% 72%, rgba(182, 218, 172, 0.32), transparent 28%);
-}
-
-.dashboard-hero[data-season="summer"] .dashboard-hero__decoration {
-    background:
-        radial-gradient(circle at 86% 20%, rgba(255, 220, 143, 0.38) 0 42px, transparent 43px),
-        linear-gradient(125deg, transparent 35%, rgba(255, 224, 153, 0.1) 60%, transparent 85%);
-}
-
-.dashboard-hero[data-season="autumn"] .dashboard-hero__decoration {
-    background:
-        radial-gradient(ellipse at 14% 82%, rgba(227, 151, 92, 0.34), transparent 28%),
-        radial-gradient(ellipse at 87% 24%, rgba(190, 104, 78, 0.32), transparent 26%);
-}
-
-.dashboard-hero[data-season="new-year"] .dashboard-hero__decoration {
-    background:
-        radial-gradient(circle at 16% 24%, rgba(255, 224, 153, 0.38) 0 2px, transparent 3px),
-        radial-gradient(circle at 85% 30%, rgba(255, 224, 153, 0.32) 0 3px, transparent 4px),
-        radial-gradient(circle at 72% 80%, rgba(255, 255, 255, 0.26) 0 2px, transparent 3px);
 }
 
 .dashboard-hero h1 {
@@ -178,15 +145,69 @@ h1, h2, h3, h4, h5, h6 {
     opacity: 0.9;
 }
 
+.holiday-experience {
+    margin: -1rem auto 3rem;
+}
+
+.holiday-experience__panel {
+    overflow: hidden;
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    border: 1px solid rgba(114, 47, 55, 0.12);
+    border-radius: 1.5rem;
+    background:
+        radial-gradient(ellipse at 100% 0, rgba(198, 164, 103, 0.13), transparent 34%),
+        #f7f4ed;
+    box-shadow: 0 1rem 2.75rem rgba(44, 62, 80, 0.12);
+}
+
+.holiday-experience__header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem;
+    padding-bottom: 1.4rem;
+    border-bottom: 1px solid rgba(44, 62, 80, 0.12);
+}
+
+.holiday-experience__intro {
+    max-width: 42rem;
+}
+
+.holiday-experience__eyebrow {
+    margin: 0 0 0.45rem;
+    color: var(--renais-burgundy);
+    font-size: 0.76rem !important;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    opacity: 1 !important;
+    text-transform: uppercase;
+}
+
+.holiday-experience__intro h2 {
+    margin: 0;
+    color: var(--renais-dark);
+    font-size: clamp(1.7rem, 3vw, 2.5rem);
+    line-height: 1.15;
+}
+
+.holiday-experience__intro > p:last-child {
+    max-width: 38rem;
+    margin: 0.75rem 0 0;
+    color: #59636b;
+    font-size: 0.98rem;
+    line-height: 1.6;
+}
+
 .holiday-banner {
-    display: inline-block;
-    margin: 0 auto 1.25rem;
-    padding: 0.6rem 1rem;
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    border-radius: 999px;
-    background: rgba(15, 27, 38, 0.5);
-    color: white;
-    font-size: 1rem !important;
+    margin: 1.25rem 0 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid rgba(198, 164, 103, 0.35);
+    border-radius: 0.85rem;
+    background: rgba(255, 255, 255, 0.78);
+    color: var(--renais-dark);
+    font-size: 0.95rem !important;
+    line-height: 1.45;
 }
 
 .holiday-banner[hidden],
@@ -198,58 +219,77 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .holiday-region {
-    width: min(100%, 22rem);
-    margin: 1.5rem auto 0;
+    flex: 0 0 min(100%, 20rem);
     text-align: left;
 }
 
 .holiday-region label {
     display: block;
-    margin-bottom: 0.4rem;
-    color: white;
-    font-size: 0.95rem;
+    margin-bottom: 0.5rem;
+    color: var(--renais-dark);
+    font-size: 0.9rem;
     font-weight: 600;
 }
 
 .holiday-region .form-select {
-    border-color: rgba(255, 255, 255, 0.6);
-    background-color: rgba(255, 255, 255, 0.96);
+    min-height: 2.8rem;
+    border-color: rgba(44, 62, 80, 0.22);
+    background-color: #fff;
+    color: var(--renais-dark);
 }
 
 .holiday-region-note {
-    margin: 0.45rem 0 0;
-    color: rgba(255, 255, 255, 0.82);
+    margin: 0.5rem 0 0;
+    color: #657079;
     font-size: 0.8rem !important;
     line-height: 1.4;
 }
 
 .holiday-gallery {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 1rem;
-    max-width: 880px;
-    margin: 1.5rem auto 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.1rem;
+    margin-top: 1.4rem;
     text-align: left;
 }
 
 .holiday-card {
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 1rem;
-    background: rgba(16, 29, 39, 0.68);
-    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.22);
-    backdrop-filter: blur(8px);
+    grid-column: span 1;
+    border: 1px solid rgba(44, 62, 80, 0.13);
+    border-radius: 1.1rem;
+    background: #fff;
+    box-shadow: 0 0.45rem 1.2rem rgba(44, 62, 80, 0.08);
+    transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.holiday-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0.8rem 1.8rem rgba(44, 62, 80, 0.14);
+}
+
+.holiday-card--featured {
+    grid-column: span 2;
+}
+
+.holiday-gallery[data-count="1"] .holiday-card--featured {
+    grid-column: span 4;
+}
+
+.holiday-gallery[data-count="2"] .holiday-card {
+    grid-column: span 2;
 }
 
 .holiday-card__art {
     position: relative;
     overflow: hidden;
-    aspect-ratio: 3 / 2;
-    min-height: 150px;
+    isolation: isolate;
+    aspect-ratio: 4 / 3;
+    min-height: 190px;
     background:
-        radial-gradient(ellipse at 18% 22%, rgba(245, 206, 132, 0.7), transparent 28%),
-        radial-gradient(ellipse at 83% 72%, rgba(83, 138, 108, 0.78), transparent 32%),
-        linear-gradient(135deg, #253f38, #6b4936 55%, #c38b54);
+        linear-gradient(0deg, rgba(31, 51, 42, 0.28), transparent 46%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #d6dfd0, #bba67e 52%, #8d5a48);
 }
 
 .holiday-card__art::before,
@@ -261,47 +301,52 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .holiday-card__art::before {
-    opacity: 0.78;
+    z-index: -1;
+    opacity: 0.84;
     background:
-        radial-gradient(circle at 16% 28%, rgba(255, 244, 211, 0.85) 0 2px, transparent 3px),
-        radial-gradient(circle at 78% 22%, rgba(255, 244, 211, 0.7) 0 2px, transparent 3px),
-        radial-gradient(circle at 67% 73%, rgba(255, 244, 211, 0.65) 0 2px, transparent 3px);
+        radial-gradient(ellipse at 4% 110%, rgba(34, 75, 52, 0.9) 0 25%, transparent 26%),
+        radial-gradient(ellipse at 96% 112%, rgba(114, 47, 55, 0.74) 0 25%, transparent 26%),
+        linear-gradient(0deg, rgba(42, 52, 39, 0.36) 0 22%, transparent 23%);
 }
 
 .holiday-card__art::after {
-    background: linear-gradient(180deg, transparent 52%, rgba(9, 17, 22, 0.55));
+    z-index: 0;
+    background: linear-gradient(0deg, rgba(20, 32, 27, 0.18), transparent 38%);
 }
 
 .holiday-card__art[data-season="winter"] {
     background:
-        radial-gradient(circle at 76% 22%, rgba(227, 241, 255, 0.8) 0 20px, transparent 21px),
-        linear-gradient(145deg, #183850, #526d82 58%, #b4c8d7);
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #e6dfd0, #a9b5a2 50%, #765249);
 }
 
 .holiday-card__art[data-season="spring"] {
     background:
-        radial-gradient(ellipse at 18% 80%, rgba(244, 190, 185, 0.82), transparent 30%),
-        linear-gradient(145deg, #386b54, #b7ad73 58%, #eed6b3);
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #e8dfd0, #b8c5a0 50%, #bd897b);
 }
 
 .holiday-card__art[data-season="summer"] {
     background:
-        radial-gradient(circle at 76% 22%, rgba(255, 224, 138, 0.95) 0 24px, transparent 25px),
-        linear-gradient(145deg, #276b71, #d09451 62%, #e8c47c);
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #d7ddc2, #c59b5e 52%, #8b5a43);
 }
 
 .holiday-card__art[data-season="autumn"] {
     background:
-        radial-gradient(ellipse at 18% 80%, rgba(220, 138, 76, 0.85), transparent 30%),
-        linear-gradient(145deg, #6c3e32, #ba7644 58%, #dec08a);
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.1) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #d9c2a0, #b87848 52%, #724c3d);
 }
 
 .holiday-card__art[data-season="new-year"] {
     background:
-        radial-gradient(circle at 74% 26%, rgba(255, 228, 154, 0.96) 0 3px, transparent 4px),
-        radial-gradient(circle at 82% 36%, rgba(255, 255, 255, 0.9) 0 2px, transparent 3px),
-        radial-gradient(circle at 67% 40%, rgba(255, 255, 255, 0.8) 0 2px, transparent 3px),
-        linear-gradient(145deg, #17223b, #5c3c5a 58%, #b87958);
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.11) 0 2px, transparent 2px 18px),
+        linear-gradient(135deg, #ded1b2, #9d725c 52%, #355c50);
+}
+
+.holiday-card--featured .holiday-card__art {
+    aspect-ratio: 16 / 9;
+    min-height: 280px;
 }
 
 .holiday-card__art img {
@@ -315,42 +360,58 @@ h1, h2, h3, h4, h5, h6 {
 
 .holiday-card__status {
     position: absolute;
-    z-index: 2;
-    bottom: 0.75rem;
+    z-index: 3;
+    top: 0.8rem;
     left: 0.75rem;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.35);
+    max-width: calc(100% - 1.5rem);
+    padding: 0.35rem 0.65rem;
+    border: 1px solid rgba(255, 255, 255, 0.55);
     border-radius: 999px;
-    background: rgba(12, 24, 31, 0.68);
-    color: white;
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--renais-dark);
     font-size: 0.75rem;
+    font-weight: 700;
 }
 
 .holiday-card__details {
-    padding: 0.8rem 0.9rem 0.9rem;
+    padding: 1rem 1.05rem 1.15rem;
 }
 
 .holiday-card__details h2 {
     margin: 0;
-    color: white;
+    color: var(--renais-dark);
     font-family: 'Playfair Display', serif;
-    font-size: 1.05rem;
+    font-size: 1.2rem;
     line-height: 1.35;
 }
 
 .holiday-card__details time {
     display: block;
-    margin-top: 0.35rem;
-    color: rgba(255, 255, 255, 0.78);
+    margin-top: 0.25rem;
+    color: #687179;
     font-size: 0.82rem;
 }
 
-.holiday-art-note {
-    max-width: 48rem;
-    margin: 0.85rem auto 0;
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 0.78rem !important;
+.holiday-card__goodwill {
+    margin: 0.75rem 0 0;
+    color: var(--renais-burgundy);
+    font-size: 0.9rem;
+    font-weight: 700;
     line-height: 1.45;
+}
+
+.holiday-card__local-cue {
+    margin: 0.45rem 0 0;
+    color: #5d666b;
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+.holiday-art-note {
+    margin: 1rem 0 0;
+    color: #657079;
+    font-size: 0.8rem !important;
+    line-height: 1.5;
 }
 
 /* Karma Score */
@@ -461,26 +522,51 @@ h1, h2, h3, h4, h5, h6 {
         font-size: 2.2rem;
     }
 
+    .holiday-experience {
+        margin-top: -1.5rem;
+    }
+
+    .holiday-experience__header {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .holiday-region {
+        flex-basis: auto;
+        width: 100%;
+    }
+
     .holiday-banner {
         max-width: 100%;
-        border-radius: 1rem;
+        border-radius: 0.85rem;
         font-size: 0.9rem !important;
     }
 
     .holiday-gallery {
         grid-template-columns: 1fr;
-        max-width: 25rem;
+    }
+
+    .holiday-card,
+    .holiday-card--featured,
+    .holiday-gallery[data-count="1"] .holiday-card--featured,
+    .holiday-gallery[data-count="2"] .holiday-card {
+        grid-column: span 1;
     }
 
     .holiday-card__art {
-        min-height: 180px;
+        aspect-ratio: 16 / 9;
+        min-height: 220px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .dashboard-hero *,
     .dashboard-hero *::before,
-    .dashboard-hero *::after {
+    .dashboard-hero *::after,
+    .holiday-experience *,
+    .holiday-experience *::before,
+    .holiday-experience *::after {
         scroll-behavior: auto !important;
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;

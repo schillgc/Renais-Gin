@@ -188,7 +188,10 @@ function initializeHolidayExperience(hero) {
             if (firstHoliday && allowedSeasons.has(firstHoliday.season)) {
                 hero.dataset.season = firstHoliday.season;
             }
-            const regionName = regionNames?.of(countryCode) || countryCode;
+            const regionName = typeof data.country_name === "string"
+                ? data.country_name
+                : regionNames?.of(countryCode) || countryCode;
+            const imageGenerationAvailable = data.image_generation_available === true;
             if (firstHoliday) {
                 const holidayDate = new Date(`${firstHoliday.date}T12:00:00`);
                 const formattedDate = Number.isNaN(holidayDate.getTime())
@@ -196,9 +199,12 @@ function initializeHolidayExperience(hero) {
                     : new Intl.DateTimeFormat(navigator.language, {
                         dateStyle: "long",
                     }).format(holidayDate);
-                banner.textContent = `Coming up in ${regionName}: ${firstHoliday.name} - ${formattedDate}`;
+                banner.textContent = `Upcoming in ${regionName}: ${firstHoliday.name} · ${formattedDate}`;
+                artNote.textContent = imageGenerationAvailable
+                    ? "The configured image generator creates a country-specific picture for each holiday. Generated pictures are cached to avoid repeat requests; they are creative interpretations, not official cultural depictions."
+                    : "AI picture generation is not configured on this server. These locally styled scenes are placeholders; no external image service is contacted.";
                 const imageTasks = [];
-                data.holidays.forEach((holiday) => {
+                data.holidays.forEach((holiday, index) => {
                     if (
                         typeof holiday.name !== "string"
                         || typeof holiday.date !== "string"
@@ -207,21 +213,25 @@ function initializeHolidayExperience(hero) {
                         return;
                     }
                     const card = document.createElement("article");
-                    card.className = "holiday-card";
+                    card.className = index === 0
+                        ? "holiday-card holiday-card--featured"
+                        : "holiday-card";
                     const art = document.createElement("div");
                     art.className = "holiday-card__art";
                     if (allowedSeasons.has(holiday.season)) {
                         art.dataset.season = holiday.season;
                     }
                     const image = document.createElement("img");
-                    image.alt = `Festive artwork for ${holiday.name}`;
-                    image.loading = "lazy";
+                    image.alt = `Holiday artwork for ${holiday.name} in ${regionName}`;
+                    image.loading = index === 0 ? "eager" : "lazy";
                     image.decoding = "async";
                     image.hidden = true;
                     const status = document.createElement("span");
                     status.className = "holiday-card__status";
                     status.setAttribute("role", "status");
-                    status.textContent = "Creating festive artwork...";
+                    status.textContent = imageGenerationAvailable
+                        ? "Generating a country-specific AI picture..."
+                        : "AI picture generator not configured";
                     art.append(image, status);
 
                     const details = document.createElement("div");
@@ -230,28 +240,65 @@ function initializeHolidayExperience(hero) {
                     name.textContent = holiday.name;
                     const date = document.createElement("time");
                     date.dateTime = holiday.date;
-                    date.textContent = holiday.date;
+                    const displayDate = new Date(`${holiday.date}T12:00:00`);
+                    date.textContent = Number.isNaN(displayDate.getTime())
+                        ? holiday.date
+                        : new Intl.DateTimeFormat(navigator.language, {
+                            dateStyle: "long",
+                        }).format(displayDate);
                     details.append(name, date);
+
+                    const artDirection = holiday.art_direction
+                        && typeof holiday.art_direction === "object"
+                        ? holiday.art_direction
+                        : {};
+                    if (typeof artDirection.goodwill === "string") {
+                        const goodwill = document.createElement("p");
+                        goodwill.className = "holiday-card__goodwill";
+                        goodwill.textContent = artDirection.goodwill;
+                        details.append(goodwill);
+                    }
+                    if (typeof artDirection.local_cue === "string" && artDirection.local_cue) {
+                        const localCue = document.createElement("p");
+                        localCue.className = "holiday-card__local-cue";
+                        localCue.textContent = artDirection.local_cue;
+                        details.append(localCue);
+                    }
                     card.append(art, details);
                     gallery.append(card);
 
-                    imageTasks.push(
-                        requestHolidayImage(hero, countryCode, localDate, holiday.date)
+                    if (imageGenerationAvailable) {
+                        imageTasks.push(
+                            requestHolidayImage(hero, countryCode, localDate, holiday.date)
                             .then((imageURL) => {
                                 if (requestId !== activeRequest) {
                                     return;
                                 }
+                                image.addEventListener("error", () => {
+                                    image.hidden = true;
+                                    status.textContent = "AI picture unavailable · local scene shown";
+                                    card.classList.add("uses-fallback");
+                                }, { once: true });
+                                image.addEventListener("load", () => {
+                                    status.hidden = true;
+                                }, { once: true });
                                 image.src = imageURL;
                                 image.hidden = false;
                                 card.classList.add("has-image");
-                                status.hidden = true;
                             })
                             .catch(() => {
-                                status.textContent = "Seasonal artwork";
+                                if (requestId !== activeRequest) {
+                                    return;
+                                }
+                                status.textContent = "AI picture unavailable · local scene shown";
                                 card.classList.add("uses-fallback");
                             })
-                    );
+                        );
+                    } else {
+                        card.classList.add("uses-fallback");
+                    }
                 });
+                gallery.dataset.count = String(gallery.childElementCount);
                 gallery.hidden = gallery.childElementCount === 0;
                 artNote.hidden = gallery.hidden;
                 await Promise.allSettled(imageTasks);
@@ -307,7 +354,7 @@ async function requestHolidayImage(hero, countryCode, today, holidayDate) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 70_000);
     try {
-        for (let attempt = 0; attempt < 4; attempt += 1) {
+        for (let attempt = 0; attempt < 40; attempt += 1) {
             const response = await fetch(endpoint, {
                 method: "POST",
                 credentials: "same-origin",
@@ -323,7 +370,7 @@ async function requestHolidayImage(hero, countryCode, today, holidayDate) {
                 }),
             });
             if (response.status === 202) {
-                await new Promise((resolve) => window.setTimeout(resolve, 1200));
+                await new Promise((resolve) => window.setTimeout(resolve, 1500));
                 continue;
             }
             const data = await response.json().catch(() => null);

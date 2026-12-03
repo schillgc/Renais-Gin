@@ -99,7 +99,8 @@ class HolidayCalendarTests(TestCase):
         self.assertEqual(invalid_date.status_code, 400)
         self.assertEqual(distant_date.status_code, 400)
 
-    def test_holiday_endpoint_returns_selected_country_and_upcoming_dates(self):
+    @override_settings(HOLIDAY_IMAGE_PROVIDER="disabled")
+    def test_holiday_endpoint_returns_region_art_direction_and_provider_status(self):
         self.client.force_login(self.user)
         response = self.client.get(
             reverse("core:api_holidays"),
@@ -110,8 +111,34 @@ class HolidayCalendarTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["country"], "US")
-        self.assertLessEqual(len(response.json()["holidays"]), 3)
+        data = response.json()
+        self.assertEqual(data["country"], "US")
+        self.assertEqual(data["country_name"], "United States")
+        self.assertFalse(data["image_generation_available"])
+        self.assertLessEqual(len(data["holidays"]), 3)
+        self.assertTrue(data["holidays"])
+        direction = data["holidays"][0]["art_direction"]
+        self.assertEqual(direction["country_name"], "United States")
+        self.assertIn("goodwill", direction)
+        self.assertIn("local_cue", direction)
+
+    @override_settings(
+        HOLIDAY_IMAGE_PROVIDER="local",
+        HOLIDAY_IMAGE_LOCAL_URL="http://127.0.0.1:7860",
+    )
+    def test_holiday_endpoint_reports_configured_local_image_generation(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("core:api_holidays"),
+            {
+                "country": "US",
+                "today": timezone.localdate().isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["image_generation_available"])
 
     def test_dashboard_handles_users_without_a_profile(self):
         self.user.userprofile.delete()
@@ -154,8 +181,17 @@ class HolidayImageApiTests(TestCase):
             "UK",
             {"name": "Boxing Day", "season": "winter"},
         )
+        us_christmas_prompt = _build_prompt(
+            "US",
+            {"name": "Christmas Day", "season": "winter"},
+        )
+        mlk_prompt = _build_prompt(
+            "US",
+            {"name": "Martin Luther King Jr. Day", "season": "winter"},
+        )
 
         self.assertIn("Philippines", christmas_prompt)
+        self.assertIn("photorealistic editorial photograph", christmas_prompt)
         self.assertIn("peace, generosity, compassion", christmas_prompt)
         self.assertIn("parol star lanterns", christmas_prompt)
         self.assertIn(
@@ -173,6 +209,10 @@ class HolidayImageApiTests(TestCase):
         self.assertIn("light overcoming darkness", diwali_prompt)
         self.assertIn("diyas", diwali_prompt)
         self.assertIn("United Kingdom", boxing_day_prompt)
+        self.assertIn("United States", us_christmas_prompt)
+        self.assertIn("decorated evergreen tree", us_christmas_prompt)
+        self.assertIn("civic action, dignity, service", mlk_prompt)
+        self.assertIn("community service project", mlk_prompt)
 
     def post_image_request(self, client=None, payload=None):
         request_client = client or self.client

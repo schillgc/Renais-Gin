@@ -21,35 +21,47 @@
 {% block content %}
 <!-- Hero Section -->
 <section class="dashboard-hero text-center"
-         id="dashboard-hero"
+         id="dashboard-hero">
+    <div class="dashboard-hero__decoration" aria-hidden="true"></div>
+    <div class="container dashboard-hero__content">
+        <h1 class="display-4 fw-bold">Welcome to the Renais Movement</h1>
+        <p class="lead">Join us in crafting a better world, one pledge at a time</p>
+    </div>
+</section>
+
+<section class="holiday-experience"
+         id="holiday-experience"
          data-holiday-experience
          data-holiday-endpoint="{% url 'core:api_holidays' %}"
          data-holiday-image-endpoint="{% url 'core:api_holiday_image' %}"
          data-csrf-token="{{ holiday_csrf_token }}"
-         data-profile-country="{{ holiday_country }}">
-    <div class="dashboard-hero__decoration" aria-hidden="true"></div>
-    <div class="container dashboard-hero__content">
-        <p class="holiday-banner" id="holiday-banner" role="status" aria-live="polite" hidden></p>
-        <h1 class="display-4 fw-bold">Welcome to the Renais Movement</h1>
-        <p class="lead">Join us in crafting a better world, one pledge at a time</p>
-        <div class="holiday-region">
-            <label for="holiday-region-select">Celebrate your region</label>
-            <select class="form-select form-select-sm"
-                    id="holiday-region-select"
-                    aria-describedby="holiday-region-note">
-                <option value="">Choose a region</option>
-                {% for region in holiday_regions %}
-                <option value="{{ region }}">{{ region }}</option>
-                {% endfor %}
-            </select>
-            <p class="holiday-region-note" id="holiday-region-note">
-                Uses your browser region or profile. Precise location is never requested.
-            </p>
+         data-profile-country="{{ holiday_country }}"
+         aria-labelledby="holiday-heading">
+    <div class="holiday-experience__panel">
+        <div class="holiday-experience__header">
+            <div class="holiday-experience__intro">
+                <p class="holiday-experience__eyebrow">Local traditions, shared goodwill</p>
+                <h2 id="holiday-heading">Celebrate what’s coming</h2>
+                <p>Discover upcoming celebrations through the details, colors, and acts of kindness that make them meaningful where you are.</p>
+            </div>
+            <div class="holiday-region">
+                <label for="holiday-region-select">Choose a country or region</label>
+                <select class="form-select form-select-sm"
+                        id="holiday-region-select"
+                        aria-describedby="holiday-region-note">
+                    <option value="">Choose a region</option>
+                    {% for region in holiday_regions %}
+                    <option value="{{ region }}">{{ region }}</option>
+                    {% endfor %}
+                </select>
+                <p class="holiday-region-note" id="holiday-region-note">
+                    Starts from your profile or browser region. You can change it anytime; precise location is never requested.
+                </p>
+            </div>
         </div>
-        <div class="holiday-gallery" id="holiday-gallery" aria-live="polite" hidden></div>
-        <p class="holiday-art-note" id="holiday-art-note" hidden>
-            When configured, AI artwork uses only public holiday details. Seasonal CSS art remains if image generation is unavailable.
-        </p>
+        <p class="holiday-banner" id="holiday-banner" role="status" aria-live="polite" hidden></p>
+        <div class="holiday-gallery" id="holiday-gallery" aria-label="Upcoming holiday artwork" aria-live="polite" hidden></div>
+        <p class="holiday-art-note" id="holiday-art-note" hidden></p>
     </div>
 </section>
 

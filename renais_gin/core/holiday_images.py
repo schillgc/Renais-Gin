@@ -26,7 +26,7 @@ _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _MAX_IMAGE_BYTES = 6 * 1024 * 1024
 _PENDING_TIMEOUT = timedelta(minutes=3)
 _FAILURE_COOLDOWN = timedelta(minutes=15)
-_PROMPT_VERSION = "holiday-art-v3"
+_PROMPT_VERSION = "holiday-art-v5"
 
 _HOLIDAY_MOODS = (
     (
@@ -54,6 +54,10 @@ _HOLIDAY_MOODS = (
         "gratitude, generosity, and welcoming care around a shared table",
     ),
     (
+        ("martin luther king",),
+        "nonviolent civic action, dignity, service, and care for neighbors",
+    ),
+    (
         ("valentine",),
         "kindness, affection, friendship, and care in all forms",
     ),
@@ -77,6 +81,21 @@ _COUNTRY_NAME_OVERRIDES = {
 }
 
 _COUNTRY_HOLIDAY_CUES = (
+    (
+        "US",
+        ("christmas",),
+        "a decorated evergreen tree with handmade ornaments beside a warm shared community meal",
+    ),
+    (
+        "US",
+        ("new year's day",),
+        "a close view of a rose-covered Rose Parade float with neighbors gathered along its route",
+    ),
+    (
+        "US",
+        ("martin luther king",),
+        "neighbors assembling food boxes together at a community service project, without portraits or slogans",
+    ),
     ("PH", ("christmas",), "glowing parol star lanterns in neighborhood windows"),
     (
         "IN",
@@ -162,25 +181,22 @@ def _configured_providers():
     return tuple(providers)
 
 
-def _cache_key(country_code, holiday):
-    identity = "\0".join((
-        _PROMPT_VERSION,
-        country_code,
-        holiday["date"],
-        holiday["name"],
-        holiday["season"],
-    ))
-    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+def is_image_generation_available():
+    return bool(_configured_providers())
 
 
-def _build_prompt(country_code, holiday):
-    holiday_name = holiday["name"][:120]
-    country = pycountry.countries.get(alpha_2=country_code.upper())
-    country_name = (
-        _COUNTRY_NAME_OVERRIDES.get(country_code.upper())
+def country_display_name(country_code):
+    country_code = country_code.upper()
+    country = pycountry.countries.get(alpha_2=country_code)
+    return (
+        _COUNTRY_NAME_OVERRIDES.get(country_code)
         or (country.common_name if country and hasattr(country, "common_name") else None)
         or (country.name if country else f"country identified by ISO code {country_code}")
     )
+
+
+def holiday_art_direction(country_code, holiday):
+    holiday_name = holiday["name"][:120]
     holiday_lower = holiday_name.casefold()
     goodwill = next(
         (
@@ -199,6 +215,30 @@ def _build_prompt(country_code, holiday):
         ),
         "",
     )
+    return {
+        "country_name": country_display_name(country_code),
+        "goodwill": goodwill,
+        "local_cue": local_cue,
+    }
+
+
+def _cache_key(country_code, holiday):
+    identity = "\0".join((
+        _PROMPT_VERSION,
+        country_code,
+        holiday["date"],
+        holiday["name"],
+        holiday["season"],
+    ))
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def _build_prompt(country_code, holiday):
+    holiday_name = holiday["name"][:120]
+    direction = holiday_art_direction(country_code, holiday)
+    country_name = direction["country_name"]
+    goodwill = direction["goodwill"]
+    local_cue = direction["local_cue"]
     local_cue_instruction = (
         f" For this country and holiday, include this recognizable local detail: "
         f"{local_cue}. "
@@ -206,7 +246,7 @@ def _build_prompt(country_code, holiday):
         else ""
     )
     return (
-        f"Create a beautiful, richly detailed celebratory illustration for "
+        f"Create a beautiful, richly detailed, photorealistic editorial photograph for "
         f"{holiday_name} in {country_name} (ISO 3166-1 alpha-2: {country_code}), "
         f"during the local {holiday['season']} season. Convey {goodwill}. "
         f"{local_cue_instruction}"
@@ -228,8 +268,9 @@ def _build_prompt(country_code, holiday):
         "stars, moon, celestial effects, fireworks, or generic lights the main "
         "or only subject, regardless of holiday. If relevant, keep them small "
         "and distant behind a clear grounded celebration. No sky-only "
-        "compositions. Elegant editorial illustration, "
-        "landscape composition, warm natural light, thoughtful color, polished detail. "
+        "compositions. Photorealistic editorial photography, landscape composition, "
+        "natural directional light, authentic tactile materials, thoughtful color, "
+        "crisp realistic detail. Avoid illustration, painting, and infographic styles. "
         "No text, letters, logos, labels, watermark, alcohol, or recognizable "
         "faces. Decorative artwork only."
     )

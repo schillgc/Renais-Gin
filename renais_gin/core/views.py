@@ -42,7 +42,12 @@ from .models import (
     UserProfile,
     UserPDFDocument,
 )
-from .holiday_images import get_or_generate_holiday_image
+from .holiday_images import (
+    country_display_name,
+    get_or_generate_holiday_image,
+    holiday_art_direction,
+    is_image_generation_available,
+)
 from .services import (
     HolidayCalendarService,
     MovementMetricsService,
@@ -453,12 +458,18 @@ def api_holidays(request):
             return JsonResponse({"error": "Invalid local date."}, status=400)
         start_date = local_date
 
+    upcoming_holidays = HolidayCalendarService.upcoming_holidays(
+        country_code,
+        start_date,
+    )
+    for holiday in upcoming_holidays:
+        holiday["art_direction"] = holiday_art_direction(country_code, holiday)
+
     return JsonResponse({
         "country": country_code,
-        "holidays": HolidayCalendarService.upcoming_holidays(
-            country_code,
-            start_date,
-        ),
+        "country_name": country_display_name(country_code),
+        "image_generation_available": is_image_generation_available(),
+        "holidays": upcoming_holidays,
     })
 
 
