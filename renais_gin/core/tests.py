@@ -33,7 +33,7 @@ from .services import (
     PersonalizationService,
     StoryCurationService,
 )
-from .holiday_images import HolidayImageError
+from .holiday_images import HolidayImageError, _build_prompt
 
 
 User = get_user_model()
@@ -140,6 +140,35 @@ class HolidayImageApiTests(TestCase):
             "today": self.today.isoformat(),
             "holiday_date": self.holiday["date"],
         }
+
+    def test_artwork_prompt_reflects_holiday_goodwill_and_country(self):
+        christmas_prompt = _build_prompt(
+            "PH",
+            {"name": "Christmas Day", "season": "summer"},
+        )
+        diwali_prompt = _build_prompt(
+            "IN",
+            {"name": "Diwali", "season": "autumn"},
+        )
+        boxing_day_prompt = _build_prompt(
+            "UK",
+            {"name": "Boxing Day", "season": "winter"},
+        )
+
+        self.assertIn("Philippines", christmas_prompt)
+        self.assertIn("peace, generosity, compassion", christmas_prompt)
+        self.assertIn("parol star lanterns", christmas_prompt)
+        self.assertIn("Do not default to an empty night sky", christmas_prompt)
+        self.assertIn(
+            "Make the holiday's defining object, activity, or gathering the central visual focus",
+            christmas_prompt,
+        )
+        self.assertIn("do not assume snow or cold weather", christmas_prompt)
+        self.assertIn("do not invent customs", christmas_prompt)
+        self.assertIn("India", diwali_prompt)
+        self.assertIn("light overcoming darkness", diwali_prompt)
+        self.assertIn("diyas", diwali_prompt)
+        self.assertIn("United Kingdom", boxing_day_prompt)
 
     def post_image_request(self, client=None, payload=None):
         request_client = client or self.client

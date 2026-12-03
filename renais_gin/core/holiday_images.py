@@ -9,6 +9,7 @@ import logging
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+import pycountry
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -25,7 +26,119 @@ _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _MAX_IMAGE_BYTES = 6 * 1024 * 1024
 _PENDING_TIMEOUT = timedelta(minutes=3)
 _FAILURE_COOLDOWN = timedelta(minutes=15)
-_PROMPT_VERSION = "holiday-art-v1"
+_PROMPT_VERSION = "holiday-art-v2"
+
+_HOLIDAY_MOODS = (
+    (
+        ("lunar new year", "chinese new year", "seollal", "tet"),
+        "renewal, family connection, generosity, and hopeful beginnings",
+    ),
+    (
+        ("diwali", "deepavali"),
+        "light overcoming darkness, generosity, learning, and joyful renewal",
+    ),
+    (
+        ("eid",),
+        "gratitude, hospitality, generosity, and caring for one's community",
+    ),
+    (
+        ("hanukkah",),
+        "resilience, hope, family connection, and the warmth of shared light",
+    ),
+    (
+        ("christmas",),
+        "peace, generosity, compassion, and the warmth of community",
+    ),
+    (
+        ("thanksgiving",),
+        "gratitude, generosity, and welcoming care around a shared table",
+    ),
+    (
+        ("valentine",),
+        "kindness, affection, friendship, and care in all forms",
+    ),
+    (
+        ("easter",),
+        "hope, renewal, compassion, and the joy of springtime",
+    ),
+    (
+        ("independence day", "national day"),
+        "shared civic hope, peaceful community pride, and care for one another",
+    ),
+    (
+        ("new year",),
+        "hopeful renewal, joy, shared aspirations, and welcoming new beginnings",
+    ),
+)
+
+_COUNTRY_NAME_OVERRIDES = {
+    "UK": "United Kingdom",
+    "XK": "Kosovo",
+}
+
+_COUNTRY_HOLIDAY_CUES = (
+    ("PH", ("christmas",), "glowing parol star lanterns in neighborhood windows"),
+    (
+        "IN",
+        ("diwali", "deepavali"),
+        "small glowing diyas, colorful rangoli patterns, and marigold garlands",
+    ),
+    (
+        "JP",
+        ("new year",),
+        "kadomatsu pine-and-bamboo arrangements and shimenawa decorations",
+    ),
+    (
+        "CN",
+        ("lunar new year", "chinese new year"),
+        "red lanterns, seasonal blossoms, and a welcoming family reunion",
+    ),
+    (
+        "VN",
+        ("tet", "lunar new year"),
+        "regionally fitting peach blossoms in the north or yellow apricot blossoms in the south",
+    ),
+    (
+        "KR",
+        ("seollal", "lunar new year"),
+        "family greetings and a shared bowl of tteokguk",
+    ),
+    (
+        "MX",
+        ("christmas",),
+        "poinsettias and warm candlelight from a community posada",
+    ),
+    (
+        "US",
+        ("thanksgiving",),
+        "a shared autumn harvest meal and neighbors sharing food, without colonial imagery",
+    ),
+    (
+        "CA",
+        ("thanksgiving",),
+        "a regional autumn harvest table and neighbors sharing food, without U.S. Thanksgiving symbols",
+    ),
+    (
+        "AU",
+        ("christmas",),
+        "a warm-season evening gathering with native foliage and no winter snow",
+    ),
+    (
+        "ZA",
+        ("christmas",),
+        "bright southern-summer botanicals and an outdoor shared meal",
+    ),
+    (
+        "GB",
+        ("christmas",),
+        "evergreen decorations and festive table crackers, with no printed text",
+    ),
+    (
+        "DE",
+        ("christmas",),
+        "a candlelit seasonal market stall with evergreen and handcrafted decorations",
+    ),
+)
 
 
 class HolidayImageError(Exception):
@@ -62,14 +175,61 @@ def _cache_key(country_code, holiday):
 
 def _build_prompt(country_code, holiday):
     holiday_name = holiday["name"][:120]
+    country = pycountry.countries.get(alpha_2=country_code.upper())
+    country_name = (
+        _COUNTRY_NAME_OVERRIDES.get(country_code.upper())
+        or (country.common_name if country and hasattr(country, "common_name") else None)
+        or (country.name if country else f"country identified by ISO code {country_code}")
+    )
+    holiday_lower = holiday_name.casefold()
+    goodwill = next(
+        (
+            goodwill
+            for keywords, goodwill in _HOLIDAY_MOODS
+            if any(keyword in holiday_lower for keyword in keywords)
+        ),
+        "kindness, gratitude, peace, generosity, and a welcoming sense of community",
+    )
+    local_cue = next(
+        (
+            cue
+            for region, keywords, cue in _COUNTRY_HOLIDAY_CUES
+            if region == country_code.upper()
+            and any(keyword in holiday_lower for keyword in keywords)
+        ),
+        "",
+    )
+    local_cue_instruction = (
+        f" For this country and holiday, include this recognizable local detail: "
+        f"{local_cue}. "
+        if local_cue
+        else ""
+    )
     return (
-        "Create a richly detailed, premium editorial holiday illustration for "
-        f"{holiday_name}, celebrated in region {country_code} during "
-        f"{holiday['season']}. Full-bleed landscape composition, layered "
-        "festive decorations, elegant jewel tones and warm golden light, "
-        "refined botanical details, joyful and welcoming atmosphere. "
+        f"Create a beautiful, richly detailed celebratory illustration for "
+        f"{holiday_name} in {country_name} (ISO 3166-1 alpha-2: {country_code}), "
+        f"during the local {holiday['season']} season. Convey {goodwill}. "
+        f"{local_cue_instruction}"
+        "Make the holiday and country unmistakable through one or two widely "
+        "recognized, locally appropriate celebration details, materials, "
+        "seasonal plants, foods, lighting, or architecture—not generic global "
+        "holiday clip art. Choose imagery that is genuinely associated with "
+        "this specific holiday in this country; do not invent customs or mix "
+        "unrelated religious or cultural symbols. Traditions vary among "
+        "communities and families, so be welcoming without implying everyone "
+        "celebrates in the same way. Respect sacred symbols and avoid costume "
+        "caricatures, stereotypes, or exoticizing people. Use the supplied "
+        "season accurately; do not assume snow or cold weather. If people "
+        "appear, show a small, diverse, non-identifiable community sharing "
+        "kindness or celebration. Make the holiday's defining object, activity, "
+        "or gathering the central visual focus. Do not default to an empty night "
+        "sky, stars, fireworks, or generic lights; use a sky event as the main "
+        "subject only when it is a defining celebration for this specific "
+        "holiday in this country. Otherwise, keep the sky secondary to the "
+        "locally meaningful celebration. Elegant editorial illustration, "
+        "landscape composition, warm natural light, thoughtful color, polished detail. "
         "No text, letters, logos, labels, watermark, alcohol, or recognizable "
-        "people. The image is decorative background artwork."
+        "faces. Decorative artwork only."
     )
 
 
