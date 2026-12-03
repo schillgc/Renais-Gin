@@ -15,9 +15,9 @@ The Django application still requires a Python host and database. GitHub Pages c
 ## What the prototype does
 
 - **Bottle records:** Stores a bottle ID, batch, production date, and supplied terroir data. A QR image can be generated from those fields; it does not prove a bottle's authenticity or sourcing.
-- **Pledges:** An authenticated user can submit one pledge per bottle registered to their account. A deterministic text heuristic may reject a submission; otherwise, it enters community review. The heuristic is not AI and does not approve claims.
+- **Pledges:** An authenticated user can submit one pledge per bottle registered to their account. Submissions that meet the form requirements enter community review; text is not algorithmically judged for authenticity.
 - **Optional pledge coach:** If an operator configures a provider, an authenticated user may explicitly send a draft for writing suggestions. This app does not store prompts or outputs; only provider, feature, account, request time, and short-lived aggregate quota counters are retained for rate limiting. AI output is displayed as plain text and has no effect on pledge status.
-- **Community review:** Authenticated accounts other than the pledge author may vote once per pledge. Three positive votes approve it; three negative votes reject it. Account uniqueness is not real-world identity verification.
+- **Community review:** The dashboard surfaces up to ten eligible pledges for review. Authenticated accounts other than the pledge author may vote once per pledge. Three positive votes approve it; three negative votes reject it. Account uniqueness is not real-world identity verification.
 - **Community circles:** Authenticated users can create, join, and leave circles. A circle leader cannot leave while they remain its leader.
 - **PDFs and reports:** Users can upload PDFs and download their own files. Impact reports are generated from application records; neither uploads nor reported impacts are independently verified.
 - **Movement metrics:** the Django dashboard calculates current aggregates without writing on page reads. `GET /api/metrics/` returns the last stored snapshot without recalculating it; run the `refresh_metrics` management command to update that snapshot.

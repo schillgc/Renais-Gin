@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import timedelta
 import math
 
@@ -9,39 +8,12 @@ from django.utils import timezone
 from .models import KarmaPledge, MovementMetrics, UserProfile
 
 
-class KarmaValidationService:
-    """Service for validating community pledges"""
-
-    @staticmethod
-    def analyze_pledge_sentiment(pledge_text):
-        """Analyze the authenticity and sentiment of a pledge"""
-        positive_words = ['plant', 'help', 'support', 'create', 'improve', 'better', 'community', 'green',
-                          'sustainable']
-        pledge_lower = pledge_text.lower()
-
-        # Count positive words
-        positive_count = sum(1 for word in positive_words if word in pledge_lower)
-
-        # Simple score based on positive words and length
-        word_count = len(pledge_text.split())
-        if word_count == 0:
-            return 0.0
-
-        score = min(positive_count / 5.0, 1.0) * 0.7 + min(word_count / 50.0, 1.0) * 0.3
-        return score
-
-    @staticmethod
-    def validate_submission(pledge_text, impact_plan):
-        """Validate a community submission"""
-        sentiment_score = KarmaValidationService.analyze_pledge_sentiment(pledge_text)
-
-        if sentiment_score < 0.3:
-            return {"status": "rejected", "reason": "Pledge lacks authenticity"}
-        return {"status": "needs_review", "score": sentiment_score}
+class PledgeClassificationService:
+    """Classify a pledge's stated focus without judging its validity."""
 
     @staticmethod
     def classify_impact_type(impact_plan):
-        """Classify impact type from text"""
+        """Classify the stated impact focus for display."""
         plan_lower = impact_plan.lower()
         if any(word in plan_lower for word in ['environment', 'sustainable', 'recycle', 'planet']):
             return 'environmental'
@@ -60,13 +32,12 @@ class StoryCurationService:
     def generate_impact_report(timeframe_days=30):
         """Generate impact report from stories"""
         time_threshold = timezone.now() - timedelta(days=timeframe_days)
-        recent_pledges = KarmaPledge.objects.filter(timestamp__gte=time_threshold)
-
-        impact_categories = defaultdict(int)
-        for pledge in recent_pledges:
-            impact_categories[pledge.impact_type] += 1
-
-        return dict(impact_categories)
+        return dict(
+            KarmaPledge.objects.filter(timestamp__gte=time_threshold)
+            .values("impact_type")
+            .annotate(count=Count("pk"))
+            .values_list("impact_type", "count")
+        )
 
 
 class CommunityGrowthService:

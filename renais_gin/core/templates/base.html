@@ -5,18 +5,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Renais Gin - Craft Your Perfect World{% endblock %}</title>
+    <title>{% block title %}Renais Gin - Community Pledge Prototype{% endblock %}</title>
 
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
+          rel="stylesheet"
+          integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX"
+          crossorigin="anonymous">
 
-    <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
 
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Custom CSS -->
     <link href="{% static 'css/renais.css' %}" rel="stylesheet">
 
     {% block extra_css %}{% endblock %}
@@ -26,7 +25,13 @@
     <nav class="navbar navbar-expand-lg renais-navbar">
         <div class="container">
             <a class="navbar-brand renais-brand" href="{% url 'core:dashboard' %}">RENAIS</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <button class="navbar-toggler"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#navbarNav"
+                    aria-controls="navbarNav"
+                    aria-expanded="false"
+                    aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
@@ -42,11 +47,22 @@
                     </li>
                     {% if user.is_authenticated %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                        <a class="nav-link dropdown-toggle"
+                           href="#"
+                           id="account-menu"
+                           role="button"
+                           data-bs-toggle="dropdown"
+                           aria-haspopup="true"
+                           aria-expanded="false">
                             {{ user.username }}
                         </a>
                         <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{% url 'logout' %}">Logout</a></li>
+                            <li>
+                                <form method="post" action="{% url 'logout' %}">
+                                    {% csrf_token %}
+                                    <button class="dropdown-item" type="submit">Logout</button>
+                                </form>
+                            </li>
                         </ul>
                     </li>
                     {% else %}
@@ -85,7 +101,7 @@
             <div class="row">
                 <div class="col-md-4">
                     <h5 class="renais-brand">RENAIS</h5>
-                    <p>Craft Your Perfect World</p>
+                    <p>Independent bottle-to-pledge prototype.</p>
                 </div>
                 <div class="col-md-4">
                     <h5>Links</h5>
@@ -106,18 +122,17 @@
             </div>
             <div class="row mt-3">
                 <div class="col text-center">
-                    <p>&copy; 2025 Renais Gin. All rights reserved.</p>
+                    <p>&copy; {% now "Y" %} Renais Gin prototype. Independent demonstration; not affiliated with or endorsed by Renais Gin or any supplier.</p>
                 </div>
             </div>
         </div>
     </footer>
 
-    <!-- Scripts -->
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-    <!-- Custom JS -->
-    <script src="{% static 'js/renais.js' %}"></script>
+    <script defer
+            src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu"
+            crossorigin="anonymous"></script>
+    <script defer src="{% static 'js/renais.js' %}"></script>
 
     {% block extra_js %}{% endblock %}
 </body>

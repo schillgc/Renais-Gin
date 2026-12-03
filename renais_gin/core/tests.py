@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
@@ -8,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .forms import PDFUploadForm, PledgeSubmissionForm
 from .models import (
@@ -17,9 +19,11 @@ from .models import (
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
+    report_pdf_upload_path,
+    user_pdf_upload_path,
 )
 from .views import _escape_reportlab_text
-from .services import PersonalizationService
+from .services import PersonalizationService, StoryCurationService
 
 
 User = get_user_model()
@@ -47,17 +51,13 @@ class PledgeReviewIntegrityTests(TestCase):
             registered_to=self.author,
         )
 
-    def test_heuristic_submission_always_waits_for_community_review(self):
+    def test_valid_pledges_always_reach_community_review(self):
         self.client.force_login(self.author)
         response = self.client.post(
             reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
             {
-                "pledge_text": (
-                    "I will plant trees, help the community, support a sustainable "
-                    "garden, improve our neighborhood, create green space and support "
-                    "local education through a community planting project."
-                ),
-                "impact_plan": "Organize a community planting day and help maintain it.",
+                "pledge_text": "I intend to attend the neighborhood meeting next month.",
+                "impact_plan": "I will show up and write down one practical change.",
             },
         )
 
@@ -143,6 +143,11 @@ class PledgeReviewIntegrityTests(TestCase):
         self.assertEqual(metrics["impact_stories"], 1)
         self.assertEqual(metrics["global_reach"], {"France": 1})
         self.assertEqual(MovementMetrics.objects.count(), 0)
+        self.assertContains(response, "Pledge submitted")
+        self.assertNotContains(
+            response,
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+        )
 
     def test_dashboard_displays_current_metrics_without_creating_a_record(self):
         self.client.force_login(self.author)
@@ -154,6 +159,130 @@ class PledgeReviewIntegrityTests(TestCase):
         self.assertEqual(response.context["metrics"]["impact_stories"], 0)
         self.assertEqual(response.context["metrics"]["global_reach"], {})
         self.assertEqual(MovementMetrics.objects.count(), 0)
+        self.assertContains(
+            response,
+            reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
+        )
+
+    def test_dashboard_only_offers_unreviewed_community_pledges(self):
+        eligible_author = User.objects.create_user(
+            username="eligible-author",
+            password="test-only-password",
+        )
+        eligible_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-ELIGIBLE",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 3),
+            terroir_data={},
+            registered=True,
+            registered_to=eligible_author,
+        )
+        eligible = KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-ELIGIBLE",
+            user=eligible_author,
+            bottle=eligible_bottle,
+            pledge_text="A pledge ready for community feedback",
+            impact_plan="A plan ready for community feedback",
+            status="needs_review",
+        )
+
+        reviewed_author = User.objects.create_user(
+            username="reviewed-author",
+            password="test-only-password",
+        )
+        reviewed_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-REVIEWED",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 4),
+            terroir_data={},
+            registered=True,
+            registered_to=reviewed_author,
+        )
+        reviewed = KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-REVIEWED",
+            user=reviewed_author,
+            bottle=reviewed_bottle,
+            pledge_text="A pledge already reviewed",
+            impact_plan="A plan already reviewed",
+            status="needs_review",
+        )
+        PledgeVote.objects.create(
+            pledge=reviewed,
+            voter=self.reviewers[0],
+            approval=True,
+        )
+
+        own_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-OWN-QUEUE",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 6),
+            terroir_data={},
+            registered=True,
+            registered_to=self.reviewers[0],
+        )
+        own_pledge = KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-OWN-QUEUE",
+            user=self.reviewers[0],
+            bottle=own_bottle,
+            pledge_text="A pledge authored by the current reviewer",
+            impact_plan="A plan authored by the current reviewer",
+            status="needs_review",
+        )
+        closed_author = User.objects.create_user(
+            username="closed-author",
+            password="test-only-password",
+        )
+        closed_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-CLOSED",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 5),
+            terroir_data={},
+            registered=True,
+            registered_to=closed_author,
+        )
+        KarmaPledge.objects.create(
+            submission_id="TEST-PLEDGE-CLOSED",
+            user=closed_author,
+            bottle=closed_bottle,
+            pledge_text="A pledge that is closed for review",
+            impact_plan="A plan that is closed for review",
+            status="approved",
+        )
+
+        self.client.force_login(self.reviewers[0])
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [pledge.pk for pledge in response.context["reviewable_pledges"]],
+            [eligible.pk],
+        )
+        self.assertNotIn(own_pledge, response.context["reviewable_pledges"])
+        self.assertContains(response, "Review pledge")
+        self.assertContains(response, "Needs Review")
+        self.assertNotContains(response, "Needs_Review")
+
+    def test_authenticated_navigation_logs_out_with_post(self):
+        login_response = self.client.post(
+            reverse("login"),
+            {
+                "username": self.author.username,
+                "password": "test-only-password",
+            },
+        )
+        self.assertRedirects(login_response, reverse("core:dashboard"))
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertContains(response, f'action="{reverse("logout")}"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+
+        logout_response = self.client.post(reverse("logout"), follow=True)
+
+        self.assertEqual(logout_response.status_code, 200)
+        self.assertEqual(logout_response.redirect_chain[-1][0], reverse("login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_public_metrics_endpoint_rejects_post(self):
         response = self.client.post(reverse("core:api_metrics"), {"refresh": True})
@@ -316,6 +445,58 @@ class PledgeReviewIntegrityTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(circle.leader, self.author)
         self.assertTrue(circle.members.filter(id=self.author.id).exists())
+        circle.members.add(self.reviewers[0])
+
+        list_response = self.client.get(reverse("core:circle_list"))
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(list_response.context["circles"][0].member_count, 2)
+
+    def test_story_curation_aggregates_recent_pledges_by_impact_type(self):
+        KarmaPledge.objects.create(
+            submission_id="TEST-STORY-ENV-RECENT",
+            user=self.author,
+            bottle=self.bottle,
+            pledge_text="A recent environmental pledge",
+            impact_plan="A recent environmental plan",
+            impact_type="environmental",
+        )
+        community_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-STORY-COMMUNITY",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 6),
+            terroir_data={},
+        )
+        KarmaPledge.objects.create(
+            submission_id="TEST-STORY-COMMUNITY",
+            user=self.author,
+            bottle=community_bottle,
+            pledge_text="A recent community pledge",
+            impact_plan="A recent community plan",
+            impact_type="community",
+        )
+        old_bottle = Bottle.objects.create(
+            bottle_id="TEST-BOTTLE-STORY-OLD",
+            batch_id="TEST-BATCH",
+            production_date=date(2026, 1, 7),
+            terroir_data={},
+        )
+        old_pledge = KarmaPledge.objects.create(
+            submission_id="TEST-STORY-ENV-OLD",
+            user=self.author,
+            bottle=old_bottle,
+            pledge_text="An old environmental pledge",
+            impact_plan="An old environmental plan",
+            impact_type="environmental",
+        )
+        KarmaPledge.objects.filter(pk=old_pledge.pk).update(
+            timestamp=timezone.now() - timedelta(days=31)
+        )
+
+        self.assertEqual(
+            StoryCurationService.generate_impact_report(),
+            {"community": 1, "environmental": 1},
+        )
 
     def test_pdf_upload_requires_pdf_magic_bytes(self):
         form = PDFUploadForm(
@@ -331,6 +512,21 @@ class PledgeReviewIntegrityTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("valid PDF", form.errors["pdf_file"][0])
+
+    def test_pdf_upload_paths_are_portable_and_discard_client_directories(self):
+        user_path = user_pdf_upload_path(
+            SimpleNamespace(user_id=42),
+            r"..\..\private.pdf",
+        )
+        report_path = report_pdf_upload_path(
+            SimpleNamespace(),
+            "../../report.pdf",
+        )
+
+        self.assertEqual(user_path, "pdfs/user_uploads/42/private.pdf")
+        self.assertTrue(report_path.startswith("pdfs/generated_reports/"))
+        self.assertTrue(report_path.endswith("/report.pdf"))
+        self.assertNotIn("\\", report_path)
 
 
 

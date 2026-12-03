@@ -42,7 +42,7 @@ A historical default-branch settings file contained a hard-coded Django signing 
 
 ## Application and data boundaries
 
-- Pledge text screening is a deterministic heuristic, not AI, fraud detection, or proof of authenticity. Community voting is account-based and cannot establish unique real-world voters.
+- Pledge text is not algorithmically judged for authenticity. Form length checks are not fraud detection or proof of authenticity. Community voting is account-based and cannot establish unique real-world voters.
 - Bottle and terroir fields are stored as supplied. Generated QR codes encode record data but do not authenticate a product.
 - Approval changes a pledge's status; it does not issue a rebate. Metric fields are database aggregates, not verified impact or payment records.
 - PDF upload checks the 10 MiB size limit, file extension, and `%PDF-` header. These checks do not scan for malware or guarantee that a document is safe to open. Treat uploaded files as untrusted.

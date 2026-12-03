@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
@@ -13,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import RequestDataTooBig
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -38,7 +38,11 @@ from .models import (
     PledgeVote,
     UserPDFDocument,
 )
-from .services import KarmaValidationService, MovementMetricsService, PersonalizationService
+from .services import (
+    MovementMetricsService,
+    PersonalizationService,
+    PledgeClassificationService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,13 +55,28 @@ def _escape_reportlab_text(value):
 @login_required
 def dashboard(request):
     """User dashboard view"""
-    user_bottles = Bottle.objects.filter(registered_to=request.user).select_related('registered_to')
-    user_pledges = KarmaPledge.objects.filter(user=request.user).select_related('bottle')
-
-    # Find bottles without pledges
-    bottles_without_pledges = user_bottles.exclude(
-        id__in=user_pledges.values_list('bottle_id', flat=True)
+    user_bottles = Bottle.objects.filter(registered_to=request.user).annotate(
+        has_pledge=Exists(
+            KarmaPledge.objects.filter(
+                user=request.user,
+                bottle_id=OuterRef("pk"),
+            )
+        )
     )
+    user_pledges = KarmaPledge.objects.filter(user=request.user).select_related('bottle')
+    review_exists = PledgeVote.objects.filter(
+        pledge_id=OuterRef("pk"),
+        voter=request.user,
+    )
+    reviewable_pledges = (
+        KarmaPledge.objects.filter(status__in=("pending", "needs_review"))
+        .exclude(user=request.user)
+        .annotate(has_reviewed=Exists(review_exists))
+        .filter(has_reviewed=False)
+        .select_related("user", "bottle")
+        .order_by("timestamp", "pk")[:10]
+    )
+    bottles_without_pledges = user_bottles.filter(has_pledge=False)
 
     # Get personalized recommendations
     recommendations = PersonalizationService.generate_recommendations(request.user)
@@ -68,6 +87,7 @@ def dashboard(request):
         'user_bottles': user_bottles,
         'user_pledges': user_pledges,
         'bottles_without_pledges': bottles_without_pledges,
+        'reviewable_pledges': reviewable_pledges,
         'recommendations': recommendations,
         'metrics': metrics,
     }
@@ -110,18 +130,12 @@ def submit_pledge(request, bottle_id):
 
     form = PledgeSubmissionForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
-        validation_result = KarmaValidationService.validate_submission(
-            form.cleaned_data['pledge_text'],
-            form.cleaned_data['impact_plan'],
-        )
-        if validation_result['status'] == 'rejected':
-            messages.error(request, f"Pledge pre-screened: {validation_result['reason']}")
-            return redirect('core:dashboard')
-
         pledge = form.save(commit=False)
         pledge.user = request.user
         pledge.bottle = bottle
-        pledge.impact_type = KarmaValidationService.classify_impact_type(pledge.impact_plan)
+        pledge.impact_type = PledgeClassificationService.classify_impact_type(
+            pledge.impact_plan
+        )
         pledge.status = 'needs_review'
         try:
             with transaction.atomic():
@@ -279,7 +293,11 @@ def validate_pledge(request, pledge_id):
                 'timestamp': timezone.now().isoformat(),
             })
             pledge.validations = validations
-            approval_count = PledgeVote.objects.filter(pledge=pledge, approval=True).count()
+            vote_counts = PledgeVote.objects.filter(pledge=pledge).aggregate(
+                approvals=Count("pk", filter=Q(approval=True)),
+                rejections=Count("pk", filter=Q(approval=False)),
+            )
+            approval_count = vote_counts["approvals"]
             pledge.approvals = approval_count
 
             if approval_count >= 3:
@@ -291,8 +309,7 @@ def validate_pledge(request, pledge_id):
                 )
             else:
                 messages.success(request, 'Validation recorded successfully.')
-            rejection_count = PledgeVote.objects.filter(pledge=pledge, approval=False).count()
-            if rejection_count >= 3:
+            if vote_counts["rejections"] >= 3:
                 pledge.status = 'rejected'
 
             pledge.save(update_fields=['validations', 'approvals', 'status'])
@@ -323,7 +340,11 @@ def signup(request):
 
 @login_required
 def circle_list(request):
-    circles = CommunityCircle.objects.prefetch_related('members').select_related('leader').order_by('name')
+    circles = (
+        CommunityCircle.objects.select_related("leader")
+        .annotate(member_count=Count("members"))
+        .order_by("name")
+    )
     return render(request, 'core/circle_list.html', {'circles': circles})
 
 
@@ -333,9 +354,11 @@ def circle_detail(request, circle_id):
         CommunityCircle.objects.prefetch_related('members').select_related('leader'),
         id=circle_id,
     )
-    is_member = circle.members.filter(id=request.user.id).exists()
+    members = list(circle.members.all())
+    is_member = any(member.pk == request.user.pk for member in members)
     return render(request, 'core/circle_detail.html', {
         'circle': circle,
+        'members': members,
         'is_member': is_member,
     })
 
@@ -414,8 +437,14 @@ def download_pdf(request, pdf_id):
     """Download a PDF file"""
     pdf_doc = get_object_or_404(UserPDFDocument, id=pdf_id, user=request.user)
 
-    if os.path.exists(pdf_doc.pdf_file.path):
-        response = FileResponse(pdf_doc.pdf_file.open(), content_type='application/pdf')
+    if (
+        pdf_doc.pdf_file
+        and pdf_doc.pdf_file.storage.exists(pdf_doc.pdf_file.name)
+    ):
+        response = FileResponse(
+            pdf_doc.pdf_file.open('rb'),
+            content_type='application/pdf',
+        )
         safe_title = "".join(
             character for character in pdf_doc.title
             if character.isalnum() or character in (" ", "-", "_")
@@ -434,7 +463,10 @@ def download_report(request, report_id):
         id=report_id,
         related_pledge__user=request.user,
     )
-    if not report.pdf_file or not os.path.exists(report.pdf_file.path):
+    if (
+        not report.pdf_file
+        or not report.pdf_file.storage.exists(report.pdf_file.name)
+    ):
         messages.error(request, 'The requested report does not exist.')
         return redirect('core:dashboard')
     response = FileResponse(report.pdf_file.open('rb'), content_type='application/pdf')

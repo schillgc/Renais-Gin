@@ -1,7 +1,7 @@
 import hashlib
 import json
-import os
 from io import BytesIO
+from pathlib import PurePosixPath
 from uuid import uuid4
 
 import qrcode
@@ -100,6 +100,13 @@ class KarmaPledge(models.Model):
                 fields=['user', 'bottle'],
                 name='unique_pledge_per_user_bottle',
             )
+        ]
+        indexes = [
+            models.Index(fields=["timestamp"], name="pledge_timestamp_idx"),
+            models.Index(
+                fields=["status", "timestamp"],
+                name="pledge_status_time_idx",
+            ),
         ]
 
     def save(self, *args, **kwargs):
@@ -213,14 +220,24 @@ class AIUsageDailyQuota(models.Model):
 
 
 def user_pdf_upload_path(instance, filename):
-    # File will be uploaded to MEDIA_ROOT/pdfs/user_uploads/<user_id>/<filename>
-    return os.path.join('pdfs', 'user_uploads', str(instance.user.id), filename)
+    safe_filename = PurePosixPath(filename.replace("\\", "/")).name
+    return PurePosixPath(
+        "pdfs",
+        "user_uploads",
+        str(instance.user_id),
+        safe_filename,
+    ).as_posix()
 
 
 def report_pdf_upload_path(instance, filename):
-    # File will be uploaded to MEDIA_ROOT/pdfs/generated_reports/<year>/<month>/<filename>
     date_path = timezone.now().strftime('%Y/%m')
-    return os.path.join('pdfs', 'generated_reports', date_path, filename)
+    safe_filename = PurePosixPath(filename.replace("\\", "/")).name
+    return PurePosixPath(
+        "pdfs",
+        "generated_reports",
+        date_path,
+        safe_filename,
+    ).as_posix()
 
 
 class UserPDFDocument(models.Model):

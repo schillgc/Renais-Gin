@@ -25,7 +25,7 @@
         <p class="lead">{{ circle.description|default:"No description provided." }}</p>
         <h2 class="h5 mt-4">Members</h2>
         <ul>
-            {% for member in circle.members.all %}
+            {% for member in members %}
             <li>{{ member.username }}{% if member == circle.leader %} (leader){% endif %}</li>
             {% empty %}
             <li>No members yet.</li>
