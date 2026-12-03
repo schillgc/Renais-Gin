@@ -3,6 +3,7 @@ Django settings for renais_gin project.
 """
 
 from pathlib import Path
+import ipaddress
 import os
 import re
 from urllib.parse import urlsplit
@@ -277,6 +278,55 @@ AI_REQUEST_LIMIT_PER_USER_HOUR = 5
 AI_REQUEST_LIMIT_PER_PROVIDER_DAY = 10
 AI_USAGE_LOG_RETENTION_DAYS = 30
 
+HOLIDAY_IMAGE_PROVIDER = (
+    os.environ.get("HOLIDAY_IMAGE_PROVIDER", "auto").strip().lower() or "auto"
+)
+if HOLIDAY_IMAGE_PROVIDER not in {"auto", "cloudflare", "local", "disabled"}:
+    raise ImproperlyConfigured(
+        "HOLIDAY_IMAGE_PROVIDER must be auto, cloudflare, local, or disabled."
+    )
+HOLIDAY_IMAGE_LOCAL_URL = (
+    os.environ.get("HOLIDAY_IMAGE_LOCAL_URL", "").strip().rstrip("/")
+)
+HOLIDAY_IMAGE_DAILY_LIMIT = 50
+HOLIDAY_IMAGE_USER_HOURLY_LIMIT = 5
+HOLIDAY_IMAGE_RETENTION_DAYS = 120
+
+if HOLIDAY_IMAGE_LOCAL_URL:
+    try:
+        local_image_url = urlsplit(HOLIDAY_IMAGE_LOCAL_URL)
+        _ = local_image_url.port
+    except ValueError as exc:
+        raise ImproperlyConfigured(
+            "HOLIDAY_IMAGE_LOCAL_URL must be a loopback HTTP(S) origin."
+        ) from exc
+    local_image_host = (local_image_url.hostname or "").lower()
+    try:
+        local_image_ip = ipaddress.ip_address(local_image_host)
+    except ValueError:
+        local_image_ip = None
+
+    if (
+        local_image_url.scheme not in {"http", "https"}
+        or not local_image_url.hostname
+        or local_image_url.username
+        or local_image_url.password
+        or local_image_url.query
+        or local_image_url.fragment
+        or local_image_url.path not in {"", "/"}
+        or (
+            local_image_host != "localhost"
+            and (local_image_ip is None or not local_image_ip.is_loopback)
+        )
+    ):
+        raise ImproperlyConfigured(
+            "HOLIDAY_IMAGE_LOCAL_URL must be a loopback HTTP(S) origin."
+        )
+elif HOLIDAY_IMAGE_PROVIDER == "local":
+    raise ImproperlyConfigured(
+        "HOLIDAY_IMAGE_LOCAL_URL is required when HOLIDAY_IMAGE_PROVIDER=local."
+    )
+
 if AI_PROVIDER == "ollama":
     try:
         ollama_url = urlsplit(AI_OLLAMA_BASE_URL)
@@ -314,14 +364,19 @@ if AI_PROVIDER == "ollama":
         raise ImproperlyConfigured("AI_OLLAMA_MODEL must not be empty.")
 
 AI_CLOUDFLARE_API_TOKEN = AI_CLOUDFLARE_API_TOKEN.strip()
-if AI_PROVIDER == "cloudflare":
+if (
+    AI_PROVIDER == "cloudflare"
+    or HOLIDAY_IMAGE_PROVIDER == "cloudflare"
+    or AI_CLOUDFLARE_ACCOUNT_ID
+    or AI_CLOUDFLARE_API_TOKEN
+):
     if not re.fullmatch(r"[0-9a-fA-F]{32}", AI_CLOUDFLARE_ACCOUNT_ID):
         raise ImproperlyConfigured(
             "AI_CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID."
         )
     if not AI_CLOUDFLARE_API_TOKEN.strip():
         raise ImproperlyConfigured(
-            "AI_CLOUDFLARE_API_TOKEN is required when AI_PROVIDER=cloudflare."
+            "AI_CLOUDFLARE_API_TOKEN is required when Cloudflare AI is enabled."
         )
 
 CELERY_BROKER_URL = (

@@ -148,6 +148,33 @@ class SettingsSecurityContractTests(TestCase):
 
         self.assertEqual(settings.AI_PROVIDER, "disabled")
         self.assertFalse(settings.AI_ENABLED)
+        self.assertEqual(settings.HOLIDAY_IMAGE_PROVIDER, "auto")
+
+    def test_holiday_image_local_provider_is_loopback_only(self):
+        environment = {
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "localhost",
+            "HOLIDAY_IMAGE_PROVIDER": "local",
+        }
+        with self.assertRaisesRegex(ImproperlyConfigured, "loopback"):
+            self.load_settings({
+                **environment,
+                "HOLIDAY_IMAGE_LOCAL_URL": "http://inference.example.test:7860",
+            })
+
+        settings = self.load_settings({
+            **environment,
+            "HOLIDAY_IMAGE_LOCAL_URL": "http://127.0.0.1:7860",
+        })
+        self.assertEqual(settings.HOLIDAY_IMAGE_LOCAL_URL, "http://127.0.0.1:7860")
+
+    def test_holiday_image_provider_requires_cloudflare_credentials(self):
+        with self.assertRaisesRegex(ImproperlyConfigured, "account ID"):
+            self.load_settings({
+                "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+                "DJANGO_ALLOWED_HOSTS": "localhost",
+                "HOLIDAY_IMAGE_PROVIDER": "cloudflare",
+            })
 
     def test_ai_provider_and_ollama_transport_are_validated(self):
         base_environment = {

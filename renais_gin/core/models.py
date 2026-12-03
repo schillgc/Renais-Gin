@@ -175,9 +175,11 @@ class AIUsageRecord(models.Model):
     PROVIDER_CHOICES = [
         ("ollama", "Ollama"),
         ("cloudflare", "Cloudflare Workers AI"),
+        ("local", "Local Stable Diffusion"),
     ]
     FEATURE_CHOICES = [
         ("pledge_coach", "Pledge coach"),
+        ("holiday_image", "Holiday image"),
     ]
 
     user = models.ForeignKey(
@@ -209,6 +211,7 @@ class AIUsageDailyQuota(models.Model):
     )
     usage_date = models.DateField()
     request_count = models.PositiveIntegerField(default=0)
+    image_request_count = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [
@@ -217,6 +220,27 @@ class AIUsageDailyQuota(models.Model):
                 name="ai_usage_provider_day_unique",
             ),
         ]
+
+
+class HolidayImageCache(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("ready", "Ready"),
+        ("failed", "Failed"),
+    ]
+
+    cache_key = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=12,
+        choices=STATUS_CHOICES,
+        default="pending",
+    )
+    image_file = models.FileField(upload_to="holiday_images/", blank=True)
+    image_type = models.CharField(max_length=32, blank=True)
+    provider = models.CharField(max_length=16, blank=True)
+    retry_after = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 def user_pdf_upload_path(instance, filename):

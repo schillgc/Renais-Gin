@@ -1,21 +1,26 @@
+import json
 from datetime import date, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from .forms import PDFUploadForm, PledgeSubmissionForm
 from .models import (
+    AIUsageDailyQuota,
+    AIUsageRecord,
     Bottle,
     CommunityCircle,
     GeneratedReport,
+    HolidayImageCache,
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
@@ -23,10 +28,287 @@ from .models import (
     user_pdf_upload_path,
 )
 from .views import _escape_reportlab_text
-from .services import PersonalizationService, StoryCurationService
+from .services import (
+    HolidayCalendarService,
+    PersonalizationService,
+    StoryCurationService,
+)
+from .holiday_images import HolidayImageError
 
 
 User = get_user_model()
+
+
+class HolidayCalendarTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="holiday-user",
+            password="test-only-password",
+        )
+
+    def test_country_names_and_region_codes_resolve_to_supported_codes(self):
+        self.assertEqual(HolidayCalendarService.country_code_for("France"), "FR")
+        self.assertEqual(HolidayCalendarService.country_code_for("au"), "AU")
+        self.assertEqual(HolidayCalendarService.country_code_for("not a country"), "")
+
+    def test_upcoming_holidays_include_year_boundary_and_hemisphere_seasons(self):
+        holidays = HolidayCalendarService.upcoming_holidays(
+            "US",
+            date(2026, 12, 30),
+            days=2,
+        )
+
+        self.assertEqual(holidays[0]["date"], "2027-01-01")
+        self.assertEqual(holidays[0]["season"], "new-year")
+        self.assertEqual(
+            HolidayCalendarService._season_for(
+                "AU",
+                date(2026, 12, 25),
+                "Christmas Day",
+            ),
+            "summer",
+        )
+        self.assertEqual(
+            HolidayCalendarService._season_for(
+                "GB",
+                date(2026, 12, 25),
+                "Christmas Day",
+            ),
+            "winter",
+        )
+
+    def test_holiday_endpoint_requires_auth_and_rejects_invalid_input(self):
+        url = reverse("core:api_holidays")
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+        self.client.force_login(self.user)
+        invalid_region = self.client.get(url, {"country": "ZZ"})
+        invalid_date = self.client.get(
+            url,
+            {"country": "US", "today": "not-a-date"},
+        )
+        distant_date = self.client.get(
+            url,
+            {
+                "country": "US",
+                "today": (timezone.localdate() + timedelta(days=2)).isoformat(),
+            },
+        )
+
+        self.assertEqual(invalid_region.status_code, 400)
+        self.assertEqual(invalid_date.status_code, 400)
+        self.assertEqual(distant_date.status_code, 400)
+
+    def test_holiday_endpoint_returns_selected_country_and_upcoming_dates(self):
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse("core:api_holidays"),
+            {
+                "country": "US",
+                "today": timezone.localdate().isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["country"], "US")
+        self.assertLessEqual(len(response.json()["holidays"]), 3)
+
+    def test_dashboard_handles_users_without_a_profile(self):
+        self.user.userprofile.delete()
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["holiday_country"], "")
+
+
+class HolidayImageApiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="holiday-image-user",
+            password="test-only-password",
+        )
+        self.url = reverse("core:api_holiday_image")
+        self.today = timezone.localdate()
+        self.holiday = HolidayCalendarService.upcoming_holidays(
+            "US",
+            self.today,
+        )[0]
+        self.payload = {
+            "country": "US",
+            "today": self.today.isoformat(),
+            "holiday_date": self.holiday["date"],
+        }
+
+    def post_image_request(self, client=None, payload=None):
+        request_client = client or self.client
+        return request_client.post(
+            self.url,
+            data=json.dumps(self.payload if payload is None else payload),
+            content_type="application/json",
+        )
+
+    def test_image_api_requires_authentication_post_and_csrf(self):
+        self.assertEqual(self.post_image_request().status_code, 302)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user)
+        self.assertEqual(self.post_image_request(csrf_client).status_code, 403)
+
+    @override_settings(HOLIDAY_IMAGE_PROVIDER="disabled")
+    def test_disabled_image_generation_keeps_the_css_fallback_available(self):
+        self.client.force_login(self.user)
+
+        response = self.post_image_request()
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(HolidayImageCache.objects.count(), 0)
+        self.assertEqual(AIUsageRecord.objects.count(), 0)
+
+    @override_settings(
+        HOLIDAY_IMAGE_PROVIDER="auto",
+        AI_CLOUDFLARE_ACCOUNT_ID="a" * 32,
+        AI_CLOUDFLARE_API_TOKEN="test-token",
+        HOLIDAY_IMAGE_LOCAL_URL="http://127.0.0.1:7860",
+    )
+    @patch(
+        "core.holiday_images._generate_cloudflare_image",
+        side_effect=HolidayImageError("provider details stay private"),
+    )
+    @patch(
+        "core.holiday_images._generate_local_image",
+        return_value=(b"\xff\xd8\xffholiday-art", "image/jpeg", "jpg"),
+    )
+    def test_cloudflare_failure_uses_and_caches_local_art(
+        self,
+        generate_local,
+        generate_cloudflare,
+    ):
+        self.client.force_login(self.user)
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.post_image_request()
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["status"], "ready")
+                asset = HolidayImageCache.objects.get()
+                self.assertEqual(asset.provider, "local")
+                self.assertEqual(asset.status, "ready")
+                self.assertEqual(AIUsageRecord.objects.get().feature, "holiday_image")
+                self.assertEqual(
+                    AIUsageDailyQuota.objects.get(provider="cloudflare").image_request_count,
+                    1,
+                )
+
+                image_response = self.client.get(response.json()["url"])
+                self.assertEqual(image_response.status_code, 200)
+                self.assertEqual(
+                    b"".join(image_response.streaming_content),
+                    b"\xff\xd8\xffholiday-art",
+                )
+                cached_response = self.post_image_request()
+
+        self.assertEqual(cached_response.status_code, 200)
+        generate_cloudflare.assert_called_once()
+        generate_local.assert_called_once()
+        self.assertEqual(AIUsageRecord.objects.count(), 1)
+
+    @override_settings(
+        HOLIDAY_IMAGE_PROVIDER="auto",
+        HOLIDAY_IMAGE_DAILY_LIMIT=0,
+        AI_CLOUDFLARE_ACCOUNT_ID="a" * 32,
+        AI_CLOUDFLARE_API_TOKEN="test-token",
+        HOLIDAY_IMAGE_LOCAL_URL="http://127.0.0.1:7860",
+    )
+    @patch("core.holiday_images._generate_cloudflare_image")
+    @patch(
+        "core.holiday_images._generate_local_image",
+        return_value=(b"\xff\xd8\xffholiday-art", "image/jpeg", "jpg"),
+    )
+    def test_cloudflare_daily_limit_uses_local_fallback(
+        self,
+        generate_local,
+        generate_cloudflare,
+    ):
+        self.client.force_login(self.user)
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.post_image_request()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(HolidayImageCache.objects.get().provider, "local")
+        self.assertEqual(
+            AIUsageDailyQuota.objects.get(provider="cloudflare").image_request_count,
+            0,
+        )
+        generate_cloudflare.assert_not_called()
+        generate_local.assert_called_once()
+
+    @override_settings(
+        HOLIDAY_IMAGE_PROVIDER="local",
+        HOLIDAY_IMAGE_LOCAL_URL="http://127.0.0.1:7860",
+        HOLIDAY_IMAGE_USER_HOURLY_LIMIT=0,
+    )
+    @patch("core.holiday_images._generate_local_image")
+    def test_user_hourly_limit_blocks_image_generation(self, generate_local):
+        self.client.force_login(self.user)
+
+        response = self.post_image_request()
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(HolidayImageCache.objects.get().status, "failed")
+        self.assertEqual(AIUsageRecord.objects.count(), 0)
+        generate_local.assert_not_called()
+
+    def test_image_api_rejects_non_calendar_holidays_before_generation(self):
+        self.client.force_login(self.user)
+        invalid_payload = {**self.payload, "holiday_date": "2099-01-01"}
+
+        with patch("core.views.get_or_generate_holiday_image") as generate:
+            response = self.post_image_request(payload=invalid_payload)
+
+        self.assertEqual(response.status_code, 400)
+        generate.assert_not_called()
+        self.assertEqual(HolidayImageCache.objects.count(), 0)
+
+
+class HolidayImageCleanupTests(TestCase):
+    def test_expired_cached_artwork_file_and_row_are_removed(self):
+        from .tasks import prune_ai_usage_records
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(
+                MEDIA_ROOT=media_root,
+                HOLIDAY_IMAGE_RETENTION_DAYS=120,
+                AI_USAGE_LOG_RETENTION_DAYS=30,
+            ):
+                asset = HolidayImageCache.objects.create(
+                    cache_key="a" * 64,
+                    status="ready",
+                )
+                asset.image_file.save(
+                    "expired.jpg",
+                    SimpleUploadedFile(
+                        "expired.jpg",
+                        b"\xff\xd8\xffholiday-art",
+                        content_type="image/jpeg",
+                    ),
+                    save=True,
+                )
+                HolidayImageCache.objects.filter(pk=asset.pk).update(
+                    updated_at=timezone.now() - timedelta(days=121)
+                )
+                image_name = asset.image_file.name
+
+                prune_ai_usage_records()
+
+                self.assertFalse(asset.image_file.storage.exists(image_name))
+                self.assertFalse(
+                    HolidayImageCache.objects.filter(pk=asset.pk).exists()
+                )
 
 
 class PledgeReviewIntegrityTests(TestCase):
@@ -143,6 +425,9 @@ class PledgeReviewIntegrityTests(TestCase):
         self.assertEqual(metrics["impact_stories"], 1)
         self.assertEqual(metrics["global_reach"], {"France": 1})
         self.assertEqual(MovementMetrics.objects.count(), 0)
+        self.assertEqual(response.context["holiday_country"], "FR")
+        self.assertContains(response, "Welcome to the Renais Movement")
+        self.assertContains(response, 'id="holiday-region-select"')
         self.assertContains(response, "Pledge submitted")
         self.assertNotContains(
             response,

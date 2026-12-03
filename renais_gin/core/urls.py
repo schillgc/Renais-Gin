@@ -9,6 +9,13 @@ urlpatterns = [
     path('submit-pledge/<str:bottle_id>/', views.submit_pledge, name='submit_pledge'),
     path('ai/pledge-coach/', views.ai_pledge_coach, name='ai_pledge_coach'),
     path('validate-pledge/<int:pledge_id>/', views.validate_pledge, name='validate_pledge'),
+    path('api/holidays/', views.api_holidays, name='api_holidays'),
+    path('api/holiday-image/', views.api_holiday_image, name='api_holiday_image'),
+    path(
+        'api/holiday-images/<int:image_id>/',
+        views.api_holiday_image_file,
+        name='api_holiday_image_file',
+    ),
     path('api/metrics/', views.api_movement_metrics, name='api_metrics'),
     path('upload-pdf/', views.upload_pdf, name='upload_pdf'),
     path('download-pdf/<int:pdf_id>/', views.download_pdf, name='download_pdf'),

@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -13,8 +13,10 @@ from django.core.exceptions import RequestDataTooBig
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -36,9 +38,13 @@ from .models import (
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
+    HolidayImageCache,
+    UserProfile,
     UserPDFDocument,
 )
+from .holiday_images import get_or_generate_holiday_image
 from .services import (
+    HolidayCalendarService,
     MovementMetricsService,
     PersonalizationService,
     PledgeClassificationService,
@@ -82,6 +88,13 @@ def dashboard(request):
     recommendations = PersonalizationService.generate_recommendations(request.user)
 
     metrics = MovementMetricsService.get_current_metrics()
+    try:
+        profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        profile = None
+    holiday_country = HolidayCalendarService.country_code_for(
+        getattr(profile, "country", "")
+    )
 
     context = {
         'user_bottles': user_bottles,
@@ -90,6 +103,9 @@ def dashboard(request):
         'reviewable_pledges': reviewable_pledges,
         'recommendations': recommendations,
         'metrics': metrics,
+        'holiday_country': holiday_country,
+        'holiday_regions': HolidayCalendarService.supported_regions(),
+        'holiday_csrf_token': get_token(request),
     }
 
     return render(request, 'core/dashboard.html', context)
@@ -201,6 +217,7 @@ def ai_pledge_coach(request):
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         user_request_count = AIUsageRecord.objects.filter(
             user=request.user,
+            feature="pledge_coach",
             requested_at__gte=hour_start,
         ).count()
         provider_quota, _ = AIUsageDailyQuota.objects.get_or_create(
@@ -412,6 +429,132 @@ def api_movement_metrics(request):
     }
 
     return JsonResponse(data)
+
+
+@login_required
+@require_GET
+def api_holidays(request):
+    """Return upcoming public holidays for a selected region without storing it."""
+    country_code = request.GET.get("country", "").upper()
+    if country_code not in HolidayCalendarService.supported_regions():
+        return JsonResponse(
+            {"error": "Select a supported country or region."},
+            status=400,
+        )
+
+    start_date = timezone.localdate()
+    requested_date = request.GET.get("today")
+    if requested_date:
+        try:
+            local_date = date.fromisoformat(requested_date)
+        except ValueError:
+            return JsonResponse({"error": "Invalid local date."}, status=400)
+        if abs((local_date - start_date).days) > 1:
+            return JsonResponse({"error": "Invalid local date."}, status=400)
+        start_date = local_date
+
+    return JsonResponse({
+        "country": country_code,
+        "holidays": HolidayCalendarService.upcoming_holidays(
+            country_code,
+            start_date,
+        ),
+    })
+
+
+@login_required
+@require_http_methods(["POST"])
+def api_holiday_image(request):
+    """Generate/cache decorative art for a validated upcoming public holiday."""
+    if request.content_type != "application/json":
+        return JsonResponse({"error": "Send a JSON request."}, status=415)
+
+    try:
+        content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        return JsonResponse({"error": "Invalid request size."}, status=400)
+    if content_length > 2048:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+    try:
+        request_body = request.body
+    except RequestDataTooBig:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+    if len(request_body) > 2048:
+        return JsonResponse({"error": "Request is too large."}, status=413)
+    try:
+        payload = json.loads(request_body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid JSON request."}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "Invalid request data."}, status=400)
+
+    country_value = payload.get("country")
+    if not isinstance(country_value, str):
+        return JsonResponse({"error": "Invalid holiday region."}, status=400)
+    country_code = country_value.upper()
+    if country_code not in HolidayCalendarService.supported_regions():
+        return JsonResponse({"error": "Invalid holiday region."}, status=400)
+
+    try:
+        start_date = date.fromisoformat(payload.get("today", ""))
+        holiday_date = date.fromisoformat(payload.get("holiday_date", ""))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Invalid holiday date."}, status=400)
+    if abs((start_date - timezone.localdate()).days) > 1:
+        return JsonResponse({"error": "Invalid holiday date."}, status=400)
+
+    holiday = next(
+        (
+            item
+            for item in HolidayCalendarService.upcoming_holidays(
+                country_code,
+                start_date,
+            )
+            if item["date"] == holiday_date.isoformat()
+        ),
+        None,
+    )
+    if holiday is None:
+        return JsonResponse({"error": "Holiday is not in the upcoming calendar."}, status=400)
+
+    asset, status = get_or_generate_holiday_image(
+        request.user,
+        country_code,
+        holiday,
+    )
+    if status == "ready":
+        return JsonResponse({
+            "status": "ready",
+            "url": reverse("core:api_holiday_image_file", args=[asset.pk]),
+        })
+    if status == "pending":
+        return JsonResponse({"status": "pending"}, status=202)
+    if status == "rate-limited":
+        return JsonResponse(
+            {"error": "Holiday image generation is temporarily limited."},
+            status=429,
+        )
+    return JsonResponse(
+        {"error": "Holiday artwork is temporarily unavailable."},
+        status=503,
+    )
+
+
+@login_required
+@require_GET
+def api_holiday_image_file(request, image_id):
+    asset = get_object_or_404(HolidayImageCache, pk=image_id, status="ready")
+    if asset.image_type not in {"image/jpeg", "image/png"} or not asset.image_file:
+        raise Http404
+    try:
+        image_file = asset.image_file.open("rb")
+    except OSError as exc:
+        raise Http404 from exc
+
+    response = FileResponse(image_file, content_type=asset.image_type)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 @login_required

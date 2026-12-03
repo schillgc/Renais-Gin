@@ -105,6 +105,9 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Hero Sections */
 .dashboard-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     background: linear-gradient(rgba(44, 62, 80, 0.85), rgba(44, 62, 80, 0.9)), url('../images/renais-background.jpg');
     background-size: cover;
     background-position: center;
@@ -113,6 +116,55 @@ h1, h2, h3, h4, h5, h6 {
     margin-bottom: 3rem;
     border-radius: 0 0 20px 20px;
     text-align: center;
+}
+
+.dashboard-hero__decoration {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.8;
+    background:
+        radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.2) 0 2px, transparent 3px),
+        radial-gradient(circle at 86% 32%, rgba(255, 255, 255, 0.18) 0 2px, transparent 3px),
+        radial-gradient(circle at 72% 82%, rgba(255, 255, 255, 0.15) 0 2px, transparent 3px);
+}
+
+.dashboard-hero__content {
+    position: relative;
+    z-index: 1;
+}
+
+.dashboard-hero[data-season="winter"] .dashboard-hero__decoration {
+    background:
+        radial-gradient(circle at 16% 22%, rgba(220, 239, 255, 0.38) 0 2px, transparent 3px),
+        radial-gradient(circle at 84% 31%, rgba(220, 239, 255, 0.3) 0 3px, transparent 4px),
+        radial-gradient(circle at 70% 78%, rgba(220, 239, 255, 0.3) 0 2px, transparent 3px);
+}
+
+.dashboard-hero[data-season="spring"] .dashboard-hero__decoration {
+    background:
+        radial-gradient(ellipse at 12% 25%, rgba(236, 191, 197, 0.32), transparent 25%),
+        radial-gradient(ellipse at 88% 72%, rgba(182, 218, 172, 0.32), transparent 28%);
+}
+
+.dashboard-hero[data-season="summer"] .dashboard-hero__decoration {
+    background:
+        radial-gradient(circle at 86% 20%, rgba(255, 220, 143, 0.38) 0 42px, transparent 43px),
+        linear-gradient(125deg, transparent 35%, rgba(255, 224, 153, 0.1) 60%, transparent 85%);
+}
+
+.dashboard-hero[data-season="autumn"] .dashboard-hero__decoration {
+    background:
+        radial-gradient(ellipse at 14% 82%, rgba(227, 151, 92, 0.34), transparent 28%),
+        radial-gradient(ellipse at 87% 24%, rgba(190, 104, 78, 0.32), transparent 26%);
+}
+
+.dashboard-hero[data-season="new-year"] .dashboard-hero__decoration {
+    background:
+        radial-gradient(circle at 16% 24%, rgba(255, 224, 153, 0.38) 0 2px, transparent 3px),
+        radial-gradient(circle at 85% 30%, rgba(255, 224, 153, 0.32) 0 3px, transparent 4px),
+        radial-gradient(circle at 72% 80%, rgba(255, 255, 255, 0.26) 0 2px, transparent 3px);
 }
 
 .dashboard-hero h1 {
@@ -124,6 +176,181 @@ h1, h2, h3, h4, h5, h6 {
 .dashboard-hero p {
     font-size: 1.2rem;
     opacity: 0.9;
+}
+
+.holiday-banner {
+    display: inline-block;
+    margin: 0 auto 1.25rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    border-radius: 999px;
+    background: rgba(15, 27, 38, 0.5);
+    color: white;
+    font-size: 1rem !important;
+}
+
+.holiday-banner[hidden],
+.holiday-gallery[hidden],
+.holiday-art-note[hidden],
+.holiday-card__art img[hidden],
+.holiday-card__status[hidden] {
+    display: none;
+}
+
+.holiday-region {
+    width: min(100%, 22rem);
+    margin: 1.5rem auto 0;
+    text-align: left;
+}
+
+.holiday-region label {
+    display: block;
+    margin-bottom: 0.4rem;
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.holiday-region .form-select {
+    border-color: rgba(255, 255, 255, 0.6);
+    background-color: rgba(255, 255, 255, 0.96);
+}
+
+.holiday-region-note {
+    margin: 0.45rem 0 0;
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 0.8rem !important;
+    line-height: 1.4;
+}
+
+.holiday-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    max-width: 880px;
+    margin: 1.5rem auto 0;
+    text-align: left;
+}
+
+.holiday-card {
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 1rem;
+    background: rgba(16, 29, 39, 0.68);
+    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(8px);
+}
+
+.holiday-card__art {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 3 / 2;
+    min-height: 150px;
+    background:
+        radial-gradient(ellipse at 18% 22%, rgba(245, 206, 132, 0.7), transparent 28%),
+        radial-gradient(ellipse at 83% 72%, rgba(83, 138, 108, 0.78), transparent 32%),
+        linear-gradient(135deg, #253f38, #6b4936 55%, #c38b54);
+}
+
+.holiday-card__art::before,
+.holiday-card__art::after {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    content: "";
+}
+
+.holiday-card__art::before {
+    opacity: 0.78;
+    background:
+        radial-gradient(circle at 16% 28%, rgba(255, 244, 211, 0.85) 0 2px, transparent 3px),
+        radial-gradient(circle at 78% 22%, rgba(255, 244, 211, 0.7) 0 2px, transparent 3px),
+        radial-gradient(circle at 67% 73%, rgba(255, 244, 211, 0.65) 0 2px, transparent 3px);
+}
+
+.holiday-card__art::after {
+    background: linear-gradient(180deg, transparent 52%, rgba(9, 17, 22, 0.55));
+}
+
+.holiday-card__art[data-season="winter"] {
+    background:
+        radial-gradient(circle at 76% 22%, rgba(227, 241, 255, 0.8) 0 20px, transparent 21px),
+        linear-gradient(145deg, #183850, #526d82 58%, #b4c8d7);
+}
+
+.holiday-card__art[data-season="spring"] {
+    background:
+        radial-gradient(ellipse at 18% 80%, rgba(244, 190, 185, 0.82), transparent 30%),
+        linear-gradient(145deg, #386b54, #b7ad73 58%, #eed6b3);
+}
+
+.holiday-card__art[data-season="summer"] {
+    background:
+        radial-gradient(circle at 76% 22%, rgba(255, 224, 138, 0.95) 0 24px, transparent 25px),
+        linear-gradient(145deg, #276b71, #d09451 62%, #e8c47c);
+}
+
+.holiday-card__art[data-season="autumn"] {
+    background:
+        radial-gradient(ellipse at 18% 80%, rgba(220, 138, 76, 0.85), transparent 30%),
+        linear-gradient(145deg, #6c3e32, #ba7644 58%, #dec08a);
+}
+
+.holiday-card__art[data-season="new-year"] {
+    background:
+        radial-gradient(circle at 74% 26%, rgba(255, 228, 154, 0.96) 0 3px, transparent 4px),
+        radial-gradient(circle at 82% 36%, rgba(255, 255, 255, 0.9) 0 2px, transparent 3px),
+        radial-gradient(circle at 67% 40%, rgba(255, 255, 255, 0.8) 0 2px, transparent 3px),
+        linear-gradient(145deg, #17223b, #5c3c5a 58%, #b87958);
+}
+
+.holiday-card__art img {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.holiday-card__status {
+    position: absolute;
+    z-index: 2;
+    bottom: 0.75rem;
+    left: 0.75rem;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(12, 24, 31, 0.68);
+    color: white;
+    font-size: 0.75rem;
+}
+
+.holiday-card__details {
+    padding: 0.8rem 0.9rem 0.9rem;
+}
+
+.holiday-card__details h2 {
+    margin: 0;
+    color: white;
+    font-family: 'Playfair Display', serif;
+    font-size: 1.05rem;
+    line-height: 1.35;
+}
+
+.holiday-card__details time {
+    display: block;
+    margin-top: 0.35rem;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.82rem;
+}
+
+.holiday-art-note {
+    max-width: 48rem;
+    margin: 0.85rem auto 0;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.78rem !important;
+    line-height: 1.45;
 }
 
 /* Karma Score */
@@ -232,6 +459,32 @@ h1, h2, h3, h4, h5, h6 {
 
     .karma-score {
         font-size: 2.2rem;
+    }
+
+    .holiday-banner {
+        max-width: 100%;
+        border-radius: 1rem;
+        font-size: 0.9rem !important;
+    }
+
+    .holiday-gallery {
+        grid-template-columns: 1fr;
+        max-width: 25rem;
+    }
+
+    .holiday-card__art {
+        min-height: 180px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-hero *,
+    .dashboard-hero *::before,
+    .dashboard-hero *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }
 

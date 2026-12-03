@@ -1,0 +1,317 @@
+"""Cached holiday artwork from optional Cloudflare or local image models."""
+
+import base64
+import binascii
+from datetime import timedelta
+import hashlib
+import json
+import logging
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.utils import timezone
+
+from .models import AIUsageDailyQuota, AIUsageRecord, HolidayImageCache
+
+
+logger = logging.getLogger(__name__)
+
+_CLOUDFLARE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+_MAX_IMAGE_BYTES = 6 * 1024 * 1024
+_PENDING_TIMEOUT = timedelta(minutes=3)
+_FAILURE_COOLDOWN = timedelta(minutes=15)
+_PROMPT_VERSION = "holiday-art-v1"
+
+
+class HolidayImageError(Exception):
+    """Raised when an image provider cannot return a valid image."""
+
+
+def _configured_providers():
+    provider = settings.HOLIDAY_IMAGE_PROVIDER
+    if provider == "disabled":
+        return ()
+    if provider == "cloudflare":
+        return ("cloudflare",)
+    if provider == "local":
+        return ("local",)
+
+    providers = []
+    if settings.AI_CLOUDFLARE_ACCOUNT_ID and settings.AI_CLOUDFLARE_API_TOKEN:
+        providers.append("cloudflare")
+    if settings.HOLIDAY_IMAGE_LOCAL_URL:
+        providers.append("local")
+    return tuple(providers)
+
+
+def _cache_key(country_code, holiday):
+    identity = "\0".join((
+        _PROMPT_VERSION,
+        country_code,
+        holiday["date"],
+        holiday["name"],
+        holiday["season"],
+    ))
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def _build_prompt(country_code, holiday):
+    holiday_name = holiday["name"][:120]
+    return (
+        "Create a richly detailed, premium editorial holiday illustration for "
+        f"{holiday_name}, celebrated in region {country_code} during "
+        f"{holiday['season']}. Full-bleed landscape composition, layered "
+        "festive decorations, elegant jewel tones and warm golden light, "
+        "refined botanical details, joyful and welcoming atmosphere. "
+        "No text, letters, logos, labels, watermark, alcohol, or recognizable "
+        "people. The image is decorative background artwork."
+    )
+
+
+def _post_json(url, payload, headers=None, timeout=60):
+    request_headers = {"Content-Type": "application/json"}
+    if headers:
+        request_headers.update(headers)
+    request = Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=True).encode("utf-8"),
+        headers=request_headers,
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            response_body = response.read(_MAX_RESPONSE_BYTES + 1)
+    except (OSError, TimeoutError, URLError) as exc:
+        raise HolidayImageError("The image provider is unavailable.") from exc
+
+    if len(response_body) > _MAX_RESPONSE_BYTES:
+        raise HolidayImageError("The image provider returned an oversized response.")
+    try:
+        result = json.loads(response_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HolidayImageError("The image provider returned invalid data.") from exc
+    if not isinstance(result, dict):
+        raise HolidayImageError("The image provider returned invalid data.")
+    return result
+
+
+def _decode_image(encoded):
+    if not isinstance(encoded, str):
+        raise HolidayImageError("The image provider returned invalid image data.")
+    if encoded.startswith("data:"):
+        _, separator, encoded = encoded.partition(",")
+        if not separator:
+            raise HolidayImageError("The image provider returned invalid image data.")
+    try:
+        image_bytes = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HolidayImageError("The image provider returned invalid image data.") from exc
+
+    if not image_bytes or len(image_bytes) > _MAX_IMAGE_BYTES:
+        raise HolidayImageError("The image provider returned an invalid image size.")
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return image_bytes, "image/jpeg", "jpg"
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return image_bytes, "image/png", "png"
+    raise HolidayImageError("The image provider returned an unsupported image.")
+
+
+def _generate_cloudflare_image(prompt, cache_key):
+    result = _post_json(
+        (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            f"{settings.AI_CLOUDFLARE_ACCOUNT_ID}/ai/run/{_CLOUDFLARE_MODEL}"
+        ),
+        {
+            "prompt": prompt,
+            "steps": 4,
+            "seed": int(cache_key[:8], 16),
+        },
+        headers={
+            "Authorization": f"Bearer {settings.AI_CLOUDFLARE_API_TOKEN}",
+        },
+    )
+    image = result.get("result")
+    if result.get("success") is not True or not isinstance(image, dict):
+        raise HolidayImageError("The image provider returned invalid data.")
+    return _decode_image(image.get("image"))
+
+
+def _generate_local_image(prompt):
+    result = _post_json(
+        f"{settings.HOLIDAY_IMAGE_LOCAL_URL}/sdapi/v1/txt2img",
+        {
+            "prompt": prompt,
+            "negative_prompt": "text, letters, logo, label, watermark, blurry, low quality",
+            "steps": 20,
+            "width": 768,
+            "height": 512,
+            "cfg_scale": 6.5,
+            "batch_size": 1,
+            "n_iter": 1,
+        },
+    )
+    images = result.get("images")
+    if not isinstance(images, list) or not images:
+        raise HolidayImageError("The local image provider returned invalid data.")
+    return _decode_image(images[0])
+
+
+def _reserve_cloudflare_quota():
+    today = timezone.localdate()
+    with transaction.atomic():
+        quota, _ = AIUsageDailyQuota.objects.get_or_create(
+            provider="cloudflare",
+            usage_date=today,
+        )
+        quota = AIUsageDailyQuota.objects.select_for_update().get(pk=quota.pk)
+        if quota.image_request_count >= settings.HOLIDAY_IMAGE_DAILY_LIMIT:
+            return False
+        quota.image_request_count += 1
+        quota.save(update_fields=["image_request_count"])
+        return True
+
+
+def _generate_image(country_code, holiday, cache_key, providers):
+    prompt = _build_prompt(country_code, holiday)
+    for provider in providers:
+        if provider == "cloudflare":
+            if not _reserve_cloudflare_quota():
+                continue
+
+        try:
+            if provider == "cloudflare":
+                generated = _generate_cloudflare_image(prompt, cache_key)
+            else:
+                generated = _generate_local_image(prompt)
+            image_bytes, image_type, extension = generated
+        except HolidayImageError:
+            logger.info("Holiday image provider failed; trying the next provider.")
+            continue
+        return image_bytes, image_type, extension, provider
+    raise HolidayImageError("No configured image provider returned an image.")
+
+
+def _claim_cache_entry(cache_key):
+    now = timezone.now()
+    with transaction.atomic():
+        asset, created = HolidayImageCache.objects.get_or_create(
+            cache_key=cache_key,
+        )
+        asset = HolidayImageCache.objects.select_for_update().get(pk=asset.pk)
+
+        if (
+            asset.status == "ready"
+            and asset.image_file
+            and default_storage.exists(asset.image_file.name)
+        ):
+            return asset, "ready"
+        if (
+            asset.status == "pending"
+            and not created
+            and now - asset.updated_at < _PENDING_TIMEOUT
+        ):
+            return asset, "pending"
+        if (
+            asset.status == "failed"
+            and asset.retry_after
+            and asset.retry_after > now
+        ):
+            return asset, "failed"
+
+        asset.status = "pending"
+        asset.retry_after = None
+        asset.save(update_fields=["status", "retry_after", "updated_at"])
+        return asset, "claimed"
+
+
+def _reserve_user_request(user, provider):
+    hour_ago = timezone.now() - timedelta(hours=1)
+    with transaction.atomic():
+        recent_requests = AIUsageRecord.objects.filter(
+            user=user,
+            feature="holiday_image",
+            requested_at__gte=hour_ago,
+        ).count()
+        if recent_requests >= settings.HOLIDAY_IMAGE_USER_HOURLY_LIMIT:
+            return None
+        return AIUsageRecord.objects.create(
+            user=user,
+            provider=provider,
+            feature="holiday_image",
+        )
+
+
+def _mark_failed(asset):
+    asset.status = "failed"
+    asset.retry_after = timezone.now() + _FAILURE_COOLDOWN
+    asset.save(update_fields=["status", "retry_after", "updated_at"])
+
+
+def _mark_rate_limited(asset):
+    asset.status = "failed"
+    asset.retry_after = timezone.now()
+    asset.save(update_fields=["status", "retry_after", "updated_at"])
+
+
+def get_or_generate_holiday_image(user, country_code, holiday):
+    """Return a cached image, or generate and persist it using configured providers."""
+    cache_key = _cache_key(country_code, holiday)
+    existing = HolidayImageCache.objects.filter(cache_key=cache_key).first()
+    if (
+        existing
+        and existing.status == "ready"
+        and existing.image_file
+        and default_storage.exists(existing.image_file.name)
+    ):
+        return existing, "ready"
+
+    providers = _configured_providers()
+    if not providers:
+        return None, "unavailable"
+
+    asset, state = _claim_cache_entry(cache_key)
+    if state != "claimed":
+        return asset, state
+
+    usage_record = _reserve_user_request(user, providers[0])
+    if usage_record is None:
+        _mark_rate_limited(asset)
+        return asset, "rate-limited"
+
+    try:
+        image_bytes, image_type, extension, provider = _generate_image(
+            country_code,
+            holiday,
+            cache_key,
+            providers,
+        )
+        asset.image_file.save(
+            f"{cache_key}.{extension}",
+            ContentFile(image_bytes),
+            save=False,
+        )
+        asset.image_type = image_type
+        asset.provider = provider
+        asset.status = "ready"
+        asset.retry_after = None
+        asset.save(update_fields=[
+            "image_file",
+            "image_type",
+            "provider",
+            "status",
+            "retry_after",
+            "updated_at",
+        ])
+        usage_record.provider = provider
+        usage_record.save(update_fields=["provider"])
+        return asset, "ready"
+    except (HolidayImageError, OSError):
+        _mark_failed(asset)
+        logger.info("Holiday image generation failed; using seasonal CSS fallback.")
+        return asset, "unavailable"

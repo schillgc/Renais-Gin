@@ -5,16 +5,6 @@
 
 {% block extra_css %}
 <style>
-    .dashboard-hero {
-        background: linear-gradient(rgba(44, 62, 80, 0.8), rgba(44, 62, 80, 0.8)), url('{% static "images/renais-background.jpg" %}');
-        background-size: cover;
-        background-position: center;
-        color: white;
-        padding: 4rem 0;
-        margin-bottom: 3rem;
-        border-radius: 0 0 20px 20px;
-    }
-
     .karma-score {
         font-size: 2.5rem;
         color: var(--renais-gold);
@@ -30,12 +20,38 @@
 
 {% block content %}
 <!-- Hero Section -->
-<div class="dashboard-hero text-center">
-    <div class="container">
+<section class="dashboard-hero text-center"
+         id="dashboard-hero"
+         data-holiday-experience
+         data-holiday-endpoint="{% url 'core:api_holidays' %}"
+         data-holiday-image-endpoint="{% url 'core:api_holiday_image' %}"
+         data-csrf-token="{{ holiday_csrf_token }}"
+         data-profile-country="{{ holiday_country }}">
+    <div class="dashboard-hero__decoration" aria-hidden="true"></div>
+    <div class="container dashboard-hero__content">
+        <p class="holiday-banner" id="holiday-banner" role="status" aria-live="polite" hidden></p>
         <h1 class="display-4 fw-bold">Welcome to the Renais Movement</h1>
         <p class="lead">Join us in crafting a better world, one pledge at a time</p>
+        <div class="holiday-region">
+            <label for="holiday-region-select">Celebrate your region</label>
+            <select class="form-select form-select-sm"
+                    id="holiday-region-select"
+                    aria-describedby="holiday-region-note">
+                <option value="">Choose a region</option>
+                {% for region in holiday_regions %}
+                <option value="{{ region }}">{{ region }}</option>
+                {% endfor %}
+            </select>
+            <p class="holiday-region-note" id="holiday-region-note">
+                Uses your browser region or profile. Precise location is never requested.
+            </p>
+        </div>
+        <div class="holiday-gallery" id="holiday-gallery" aria-live="polite" hidden></div>
+        <p class="holiday-art-note" id="holiday-art-note" hidden>
+            When configured, AI artwork uses only public holiday details. Seasonal CSS art remains if image generation is unavailable.
+        </p>
     </div>
-</div>
+</section>
 
 <div class="row">
     <!-- User Stats -->

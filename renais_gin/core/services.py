@@ -1,11 +1,94 @@
 from datetime import timedelta
 import math
 
+import holidays
 from django.contrib.auth.models import User
 from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import KarmaPledge, MovementMetrics, UserProfile
+
+
+class HolidayCalendarService:
+    """Provide nearby public holidays without external API or AI requests."""
+
+    SOUTHERN_HEMISPHERE = frozenset({
+        "AR", "AU", "BO", "BR", "BW", "CL", "FJ", "LS", "MG", "MZ",
+        "NA", "NZ", "PE", "PG", "PY", "SB", "SZ", "TO", "UY", "VU",
+        "WS", "ZA",
+    })
+
+    @staticmethod
+    def supported_regions():
+        return tuple(sorted(
+            country_code
+            for country_code in holidays.list_supported_countries()
+            if len(country_code) == 2 and country_code.isalpha()
+        ))
+
+    @classmethod
+    def country_code_for(cls, country):
+        if not isinstance(country, str) or not country.strip():
+            return ""
+
+        country = country.strip()
+        if country.upper() in cls.supported_regions():
+            return country.upper()
+
+        try:
+            calendar = holidays.country_holidays(
+                country,
+                years=[timezone.localdate().year],
+            )
+        except NotImplementedError:
+            return ""
+        return getattr(calendar, "country", "").upper()
+
+    @classmethod
+    def upcoming_holidays(cls, country_code, start_date, days=60, limit=3):
+        if country_code not in cls.supported_regions():
+            raise ValueError("Unsupported holiday region.")
+
+        end_date = start_date + timedelta(days=days)
+        years = range(start_date.year, end_date.year + 1)
+        calendar = holidays.country_holidays(
+            country_code,
+            years=years,
+            observed=True,
+        )
+
+        return [
+            {
+                "date": holiday_date.isoformat(),
+                "name": name,
+                "season": cls._season_for(country_code, holiday_date, name),
+            }
+            for holiday_date, name in sorted(calendar.items())
+            if start_date <= holiday_date <= end_date
+        ][:limit]
+
+    @classmethod
+    def _season_for(cls, country_code, holiday_date, holiday_name):
+        if "new year" in holiday_name.lower():
+            return "new-year"
+
+        if holiday_date.month in (12, 1, 2):
+            season = "winter"
+        elif holiday_date.month in (3, 4, 5):
+            season = "spring"
+        elif holiday_date.month in (6, 7, 8):
+            season = "summer"
+        else:
+            season = "autumn"
+
+        if country_code in cls.SOUTHERN_HEMISPHERE:
+            return {
+                "winter": "summer",
+                "spring": "autumn",
+                "summer": "winter",
+                "autumn": "spring",
+            }[season]
+        return season
 
 
 class PledgeClassificationService:
