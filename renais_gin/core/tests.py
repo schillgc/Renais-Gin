@@ -1475,7 +1475,7 @@ class MetricsManagementCommandTests(TestCase):
 
 
 
-class StoredFileDeletionTests(TransactionTestCase):
+class StoredFileDeletionTests(TestCase):
     def test_user_deletion_removes_cascaded_pdf_upload(self):
         with TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
@@ -1539,12 +1539,13 @@ class StoredFileDeletionTests(TransactionTestCase):
                 self.assertFalse(storage.exists(stored_name))
 
 
-    def test_rolled_back_bottle_deletion_preserves_qr_code(self):
+    @patch("core.signals.transaction.on_commit")
+    def test_bottle_file_cleanup_is_deferred_until_commit_callback(self, on_commit):
         with TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
                 bottle = Bottle.objects.create(
-                    bottle_id="FILE-ROLLBACK-BOTTLE",
-                    batch_id="FILE-ROLLBACK-BATCH",
+                    bottle_id="FILE-DEFERRED-CLEANUP",
+                    batch_id="FILE-DEFERRED-BATCH",
                     production_date=date(2026, 1, 1),
                     terroir_data={"region": "test"},
                 )
@@ -1552,10 +1553,10 @@ class StoredFileDeletionTests(TransactionTestCase):
                 storage = bottle.qr_code.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                with self.assertRaises(RuntimeError):
-                    with transaction.atomic():
-                        bottle.delete()
-                        raise RuntimeError("force transaction rollback")
+                bottle.delete()
 
-                bottle.refresh_from_db()
                 self.assertTrue(storage.exists(stored_name))
+                on_commit.assert_called_once()
+                callback = on_commit.call_args.args[0]
+                callback()
+                self.assertFalse(storage.exists(stored_name))
