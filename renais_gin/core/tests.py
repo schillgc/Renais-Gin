@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, close_old_connections, connection
+from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -1496,7 +1496,8 @@ class StoredFileDeletionTests(TestCase):
                 storage = document.pdf_file.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                user.delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    user.delete()
 
                 self.assertFalse(storage.exists(stored_name))
                 self.assertFalse(UserPDFDocument.objects.filter(pk=document.pk).exists())
@@ -1514,7 +1515,8 @@ class StoredFileDeletionTests(TestCase):
                 storage = bottle.qr_code.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                bottle.delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    bottle.delete()
 
                 self.assertFalse(storage.exists(stored_name))
 
@@ -1534,6 +1536,54 @@ class StoredFileDeletionTests(TestCase):
                 storage = report.pdf_file.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                report.delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    report.delete()
 
                 self.assertFalse(storage.exists(stored_name))
+
+
+    @patch("core.signals.transaction.on_commit")
+    def test_bottle_file_cleanup_is_deferred_until_commit_callback(self, on_commit):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                bottle = Bottle.objects.create(
+                    bottle_id="FILE-DEFERRED-CLEANUP",
+                    batch_id="FILE-DEFERRED-BATCH",
+                    production_date=date(2026, 1, 1),
+                    terroir_data={"region": "test"},
+                )
+                stored_name = bottle.qr_code.name
+                storage = bottle.qr_code.storage
+                self.assertTrue(storage.exists(stored_name))
+
+                bottle.delete()
+
+                self.assertTrue(storage.exists(stored_name))
+                on_commit.assert_called_once()
+                callback = on_commit.call_args.args[0]
+                callback()
+                self.assertFalse(storage.exists(stored_name))
+
+
+class StoredFileRollbackTests(TransactionTestCase):
+    def test_rolled_back_bottle_deletion_preserves_qr_code_file(self):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                bottle = Bottle.objects.create(
+                    bottle_id="FILE-ROLLBACK-BOTTLE",
+                    batch_id="FILE-ROLLBACK-BATCH",
+                    production_date=date(2026, 1, 1),
+                    terroir_data={"region": "test"},
+                )
+                stored_name = bottle.qr_code.name
+                storage = bottle.qr_code.storage
+                bottle_pk = bottle.pk
+                self.assertTrue(storage.exists(stored_name))
+
+                with self.assertRaises(RuntimeError):
+                    with transaction.atomic():
+                        bottle.delete()
+                        raise RuntimeError("force rollback")
+
+                self.assertTrue(Bottle.objects.filter(pk=bottle_pk).exists())
+                self.assertTrue(storage.exists(stored_name))
