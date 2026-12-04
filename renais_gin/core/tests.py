@@ -1418,6 +1418,15 @@ class AddTestBottlesCommandTests(TestCase):
         legacy_user.refresh_from_db()
         self.assertFalse(legacy_user.has_usable_password())
 
+    @skipUnless(connection.vendor != "sqlite", "This safety case requires a non-SQLite database.")
+    @override_settings(DEBUG=True)
+    def test_command_refuses_to_seed_on_non_sqlite_databases(self):
+        with self.assertRaises(CommandError):
+            call_command("add_test_bottles", count=1)
+
+        self.assertFalse(User.objects.filter(username="test_user").exists())
+        self.assertFalse(Bottle.objects.exists())
+
     @override_settings(DEBUG=False)
     def test_command_refuses_to_seed_when_debug_is_disabled(self):
         with self.assertRaises(CommandError):
