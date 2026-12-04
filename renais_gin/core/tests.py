@@ -1475,7 +1475,7 @@ class MetricsManagementCommandTests(TestCase):
 
 
 
-class StoredFileDeletionTests(TestCase):
+class StoredFileDeletionTests(TransactionTestCase):
     def test_user_deletion_removes_cascaded_pdf_upload(self):
         with TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
@@ -1496,8 +1496,7 @@ class StoredFileDeletionTests(TestCase):
                 storage = document.pdf_file.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                with self.captureOnCommitCallbacks(execute=True):
-                    user.delete()
+                user.delete()
 
                 self.assertFalse(storage.exists(stored_name))
                 self.assertFalse(UserPDFDocument.objects.filter(pk=document.pk).exists())
@@ -1515,8 +1514,7 @@ class StoredFileDeletionTests(TestCase):
                 storage = bottle.qr_code.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                with self.captureOnCommitCallbacks(execute=True):
-                    bottle.delete()
+                bottle.delete()
 
                 self.assertFalse(storage.exists(stored_name))
 
@@ -1536,8 +1534,7 @@ class StoredFileDeletionTests(TestCase):
                 storage = report.pdf_file.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                with self.captureOnCommitCallbacks(execute=True):
-                    report.delete()
+                report.delete()
 
                 self.assertFalse(storage.exists(stored_name))
 
@@ -1555,12 +1552,10 @@ class StoredFileDeletionTests(TestCase):
                 storage = bottle.qr_code.storage
                 self.assertTrue(storage.exists(stored_name))
 
-                with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                    with self.assertRaises(RuntimeError):
-                        with transaction.atomic():
-                            bottle.delete()
-                            raise RuntimeError("force transaction rollback")
+                with self.assertRaises(RuntimeError):
+                    with transaction.atomic():
+                        bottle.delete()
+                        raise RuntimeError("force transaction rollback")
 
                 bottle.refresh_from_db()
                 self.assertTrue(storage.exists(stored_name))
-                self.assertEqual(callbacks, [])
