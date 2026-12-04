@@ -7,7 +7,6 @@ from django.utils import timezone
 
 from core.models import Bottle
 
-
 TERROIR_OPTIONS = (
     {
         "region": "Chablis",

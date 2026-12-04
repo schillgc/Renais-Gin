@@ -7,7 +7,6 @@ from django.utils import timezone
 from .models import AIUsageDailyQuota, AIUsageRecord, MovementMetrics
 from .tasks import prune_ai_usage_records, refresh_movement_metrics
 
-
 User = get_user_model()
 
 

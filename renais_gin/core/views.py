@@ -33,24 +33,24 @@ from .forms import (
     PledgeSubmissionForm,
     SignupForm,
 )
+from .holiday_images import (
+    country_display_name,
+    get_or_generate_holiday_image,
+    holiday_art_direction,
+    is_image_generation_available,
+)
 from .models import (
     AIUsageDailyQuota,
     AIUsageRecord,
     Bottle,
     CommunityCircle,
     GeneratedReport,
+    HolidayImageCache,
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
-    HolidayImageCache,
-    UserProfile,
     UserPDFDocument,
-)
-from .holiday_images import (
-    country_display_name,
-    get_or_generate_holiday_image,
-    holiday_art_direction,
-    is_image_generation_available,
+    UserProfile,
 )
 from .services import (
     HolidayCalendarService,
@@ -827,7 +827,7 @@ def generate_impact_report(request, pledge_id=None):
     """Generate a PDF impact report"""
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
     # Get pledge data if provided
     pledge = None
@@ -881,7 +881,7 @@ def generate_impact_report(request, pledge_id=None):
 
     # Return the PDF as a response
     response = HttpResponse(content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="renais_impact_report.pdf"'
+    response['Content-Disposition'] = 'attachment; filename="renais_impact_report.pdf"'
     response.write(buffer.getvalue())
     return response
 

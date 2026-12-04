@@ -148,14 +148,14 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for development workflow, database configur
 ├── docs/                     # Project review records
 ├── DEVELOPMENT.md
 ├── SECURITY.md
+├── pyproject.toml            # Ruff lint configuration
 └── requirements.txt
 ```
+
+## Database and transport safeguards
+
+SQLite is permitted only with `DJANGO_DEBUG=true`. Every non-debug process must select `DJANGO_DB_ENGINE=postgresql` (or `postgres`) and provide database name, user, password, and host. PostgreSQL requires server-certificate verification (`verify-ca` or `verify-full`), defaulting to `verify-full` with hostname verification. Port and connection lifetime values are validated. HTTPS redirects and secure cookies remain enabled outside DEBUG; HSTS and reverse-proxy header trust are opt-in until the actual host and proxy configuration are verified. `DJANGO_HSTS_SECONDS` must be a non-negative integer; malformed and negative values fail startup. The current green CI run is not a production deployment approval.
 
 ## Status and license
 
 This repository is an independently maintained demonstration. It does not establish product authenticity, environmental outcomes, financial rewards, or endorsement by a brand or supplier. See [LICENSE](LICENSE) for the GNU Affero General Public License version 3.
-
-
-### Database and transport safeguards
-
-SQLite is permitted only with `DJANGO_DEBUG=true`. Every non-debug process must select `DJANGO_DB_ENGINE=postgresql` (or `postgres`) and provide database name, user, password, and host. PostgreSQL requires server-certificate verification (`verify-ca` or `verify-full`), defaulting to `verify-full` with hostname verification. Port and connection lifetime values are validated. HTTPS redirects and secure cookies remain enabled outside DEBUG; HSTS and reverse-proxy header trust are opt-in until the actual host and proxy configuration are verified. `DJANGO_HSTS_SECONDS` must be a non-negative integer; malformed and negative values fail startup. The current green CI run is not a production deployment approval.

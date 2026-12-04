@@ -12,7 +12,6 @@ from .ai import (
 )
 from .models import AIUsageDailyQuota, AIUsageRecord
 
-
 User = get_user_model()
 
 

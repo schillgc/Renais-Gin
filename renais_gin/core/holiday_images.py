@@ -2,12 +2,12 @@
 
 import base64
 import binascii
-from contextlib import nullcontext
-from datetime import timedelta
 import hashlib
 import json
 import logging
 import secrets
+from contextlib import nullcontext
+from datetime import timedelta
 from threading import RLock
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -21,7 +21,6 @@ from django.db import connections, transaction
 from django.utils import timezone
 
 from .models import AIUsageDailyQuota, AIUsageRecord, HolidayImageCache
-
 
 logger = logging.getLogger(__name__)
 
@@ -327,7 +326,7 @@ def _post_multipart(url, fields, headers=None, timeout=60):
                 f"--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
                 f"{value}\r\n"
-            ).encode("utf-8")
+            ).encode()
         )
     parts.append(f"--{boundary}--\r\n".encode("ascii"))
 
@@ -427,9 +426,8 @@ def _reserve_cloudflare_quota():
 def _generate_image(country_code, holiday, cache_key, providers):
     prompt = _build_prompt(country_code, holiday)
     for provider in providers:
-        if provider == "cloudflare":
-            if not _reserve_cloudflare_quota():
-                continue
+        if provider == "cloudflare" and not _reserve_cloudflare_quota():
+            continue
 
         try:
             if provider == "cloudflare":
