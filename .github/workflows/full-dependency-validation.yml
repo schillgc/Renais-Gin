@@ -185,14 +185,29 @@ jobs:
           PY
       - name: Wait for PostgreSQL readiness
         run: |
-          for attempt in $(seq 1 30); do
-            if pg_isready -h 127.0.0.1 -p 5432 -U renais_gin_test -d renais_gin_test; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "PostgreSQL did not become ready in time."
-          exit 1
+          python - <<'PY'
+          import time
+          import psycopg
+
+          connection_info = {
+              "host": "127.0.0.1",
+              "port": 5432,
+              "dbname": "renais_gin_test",
+              "user": "renais_gin_test",
+              "password": "ci-only-test-password",
+              "sslmode": "disable",
+              "connect_timeout": 2,
+          }
+          for attempt in range(30):
+              try:
+                  with psycopg.connect(**connection_info):
+                      print("PostgreSQL is ready.")
+                      break
+              except psycopg.OperationalError:
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          PY
       - name: Check PostgreSQL-backed Django configuration
         working-directory: renais_gin
         run: |
