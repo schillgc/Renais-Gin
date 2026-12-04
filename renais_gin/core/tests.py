@@ -32,6 +32,7 @@ from .models import (
     PledgeVote,
     report_pdf_upload_path,
     user_pdf_upload_path,
+    UserPDFDocument,
 )
 from .views import _escape_reportlab_text
 from .services import (
@@ -1471,3 +1472,68 @@ class MetricsManagementCommandTests(TestCase):
         self.assertEqual(metrics.community_size, 1)
         self.assertEqual(metrics.impact_stories, 1)
         self.assertEqual(metrics.global_reach, {"France": 1})
+
+
+
+class StoredFileDeletionTests(TestCase):
+    def test_user_deletion_removes_cascaded_pdf_upload(self):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                user = User.objects.create_user(
+                    username="file-owner",
+                    password="test-only-password",
+                )
+                document = UserPDFDocument.objects.create(
+                    user=user,
+                    title="Private upload",
+                    pdf_file=SimpleUploadedFile(
+                        "private.pdf",
+                        b"%PDF-1.4 test document",
+                        content_type="application/pdf",
+                    ),
+                )
+                stored_name = document.pdf_file.name
+                storage = document.pdf_file.storage
+                self.assertTrue(storage.exists(stored_name))
+
+                user.delete()
+
+                self.assertFalse(storage.exists(stored_name))
+                self.assertFalse(UserPDFDocument.objects.filter(pk=document.pk).exists())
+
+    def test_bottle_deletion_removes_its_generated_qr_code(self):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                bottle = Bottle.objects.create(
+                    bottle_id="FILE-CLEANUP-BOTTLE",
+                    batch_id="FILE-CLEANUP-BATCH",
+                    production_date=date(2026, 1, 1),
+                    terroir_data={"region": "test"},
+                )
+                stored_name = bottle.qr_code.name
+                storage = bottle.qr_code.storage
+                self.assertTrue(storage.exists(stored_name))
+
+                bottle.delete()
+
+                self.assertFalse(storage.exists(stored_name))
+
+    def test_generated_report_deletion_removes_its_pdf(self):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                report = GeneratedReport.objects.create(
+                    report_type="impact",
+                    title="File cleanup test",
+                    pdf_file=SimpleUploadedFile(
+                        "report.pdf",
+                        b"%PDF-1.4 test report",
+                        content_type="application/pdf",
+                    ),
+                )
+                stored_name = report.pdf_file.name
+                storage = report.pdf_file.storage
+                self.assertTrue(storage.exists(stored_name))
+
+                report.delete()
+
+                self.assertFalse(storage.exists(stored_name))
