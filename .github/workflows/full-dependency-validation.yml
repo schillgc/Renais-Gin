@@ -135,3 +135,84 @@ jobs:
       - name: Run domain test suite with the full dependency stack
         working-directory: renais_gin
         run: python manage.py test core --settings=renais_gin.test_settings --verbosity 2
+
+  postgres-integration:
+    name: Run domain tests against PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: renais_gin_test
+          POSTGRES_USER: renais_gin_test
+          POSTGRES_PASSWORD: ci-only-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U renais_gin_test -d renais_gin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DJANGO_DEBUG: "true"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DJANGO_DB_ENGINE: postgresql
+      DJANGO_DB_NAME: renais_gin_test
+      DJANGO_DB_USER: renais_gin_test
+      DJANGO_DB_PASSWORD: ci-only-test-password
+      DJANGO_DB_HOST: 127.0.0.1
+      DJANGO_DB_PORT: "5432"
+      DJANGO_DB_SSLMODE: verify-full
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install the complete pinned dependency set
+        run: python -m pip install --no-cache-dir -r requirements.txt
+      - name: Generate ephemeral CI signing key
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          import secrets
+          print(f"DJANGO_SECRET_KEY={secrets.token_urlsafe(64)}")
+          PY
+      - name: Wait for PostgreSQL readiness
+        run: |
+          python - <<'PY'
+          import time
+          import psycopg
+
+          connection_info = {
+              "host": "127.0.0.1",
+              "port": 5432,
+              "dbname": "renais_gin_test",
+              "user": "renais_gin_test",
+              "password": "ci-only-test-password",
+              "sslmode": "disable",
+              "connect_timeout": 2,
+          }
+          for attempt in range(30):
+              try:
+                  with psycopg.connect(**connection_info):
+                      print("PostgreSQL is ready.")
+                      break
+              except psycopg.OperationalError:
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          PY
+      - name: Check PostgreSQL-backed Django configuration
+        working-directory: renais_gin
+        run: |
+          python manage.py check --settings=renais_gin.test_settings_postgres
+          python manage.py makemigrations --check --dry-run --settings=renais_gin.test_settings_postgres
+      - name: Run all domain tests on PostgreSQL
+        working-directory: renais_gin
+        run: python manage.py test core --settings=renais_gin.test_settings_postgres --verbosity 2
