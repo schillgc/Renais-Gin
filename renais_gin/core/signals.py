@@ -3,6 +3,7 @@ Signal handlers for automatic model creation and stored-file lifecycle.
 """
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
@@ -25,10 +26,12 @@ def create_user_profile(sender, instance, created, **kwargs):
 
 
 def _delete_stored_file(instance, field_name):
-    """Remove a model-owned file when its database row is deleted."""
+    """Remove a model-owned file only after its deletion transaction commits."""
     field_file = getattr(instance, field_name, None)
     if field_file and field_file.name:
-        field_file.storage.delete(field_file.name)
+        storage = field_file.storage
+        name = field_file.name
+        transaction.on_commit(lambda: storage.delete(name))
 
 
 @receiver(post_delete, sender=Bottle)
