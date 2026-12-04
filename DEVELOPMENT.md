@@ -98,6 +98,13 @@ python -m unittest discover -s renais_gin -p "test_api_security_contracts.py" -v
 
 The GitHub Actions workflows run these test groups on changes to `master` and pull requests. The Django test settings use a disposable in-memory database; do not replace them with a real or shared database.
 
+Lint the Python code with Ruff (configuration in `pyproject.toml`; lint only — formatting is not enforced):
+
+```bash
+python -m pip install "ruff==0.17.6"
+ruff check renais_gin/
+```
+
 ## Optional AI writing coach
 
 AI is disabled unless `AI_PROVIDER` is set to `ollama` or `cloudflare`. Ollama keeps inference on the configured Ollama service; install a model and review its license before using it. The default URL is `http://127.0.0.1:11434`, and non-loopback HTTP endpoints are rejected. For Cloudflare Workers AI, set `AI_PROVIDER=cloudflare` and provide `AI_CLOUDFLARE_ACCOUNT_ID` and `AI_CLOUDFLARE_API_TOKEN` via environment variables or a secret manager. Cloudflare receives the user's draft; provider quotas, terms, and billing controls can change, and the application cannot guarantee hosted inference remains free.

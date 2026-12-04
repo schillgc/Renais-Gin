@@ -2,10 +2,10 @@
 Django settings for renais_gin project.
 """
 
-from pathlib import Path
 import ipaddress
 import os
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security reporting
+    url: https://github.com/schillgc/Renais-Gin/blob/master/SECURITY.md
+    about: Please follow SECURITY.md for vulnerability reports instead of opening a public issue with exploit details.

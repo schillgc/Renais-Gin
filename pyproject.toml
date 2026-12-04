@@ -1,0 +1,33 @@
+[project]
+name = "renais-gin"
+version = "0.1.0"
+description = "Django prototype for bottle records and community-reviewed sustainability pledges"
+requires-python = ">=3.12"
+license = { text = "AGPL-3.0" }
+
+# Ruff is used for linting only. The codebase predates ruff-format, so
+# formatting is intentionally not enforced; see CONTRIBUTING.md.
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["renais_gin/core/migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E4",   # pycodestyle import/indent errors
+    "E7",   # pycodestyle statement errors
+    "E9",   # pycodestyle runtime errors
+    "F",    # pyflakes
+    "I",    # isort import sorting
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "RUF",  # ruff-specific rules
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Django Meta classes and model `choices` idiomatically use list/dict
+# class attributes; they are read-only configuration, not shared state.
+"renais_gin/core/forms.py" = ["RUF012"]
+"renais_gin/core/models.py" = ["RUF012"]
+# Test modules assert on literals and use long descriptive names.
+"renais_gin/core/tests.py" = ["B011"]
+"renais_gin/core/test_*.py" = ["B011"]

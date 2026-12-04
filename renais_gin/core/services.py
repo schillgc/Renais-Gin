@@ -1,5 +1,5 @@
-from datetime import timedelta
 import math
+from datetime import timedelta
 
 import holidays
 from django.contrib.auth.models import User

@@ -1,6 +1,6 @@
 import base64
-from concurrent.futures import ThreadPoolExecutor
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -20,6 +20,13 @@ from django.utils import timezone
 
 from .ai import AIServiceError
 from .forms import PDFUploadForm, PledgeSubmissionForm
+from .holiday_images import (
+    HolidayImageError,
+    _build_prompt,
+    _claim_cache_entry,
+    _generate_cloudflare_image,
+    _reserve_user_request,
+)
 from .models import (
     AIUsageDailyQuota,
     AIUsageRecord,
@@ -30,24 +37,16 @@ from .models import (
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
+    UserPDFDocument,
     report_pdf_upload_path,
     user_pdf_upload_path,
-    UserPDFDocument,
 )
-from .views import _escape_reportlab_text
 from .services import (
     HolidayCalendarService,
     PersonalizationService,
     StoryCurationService,
 )
-from .holiday_images import (
-    HolidayImageError,
-    _build_prompt,
-    _claim_cache_entry,
-    _generate_cloudflare_image,
-    _reserve_user_request,
-)
-
+from .views import _escape_reportlab_text
 
 User = get_user_model()
 
