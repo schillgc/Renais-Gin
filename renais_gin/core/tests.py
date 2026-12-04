@@ -6,13 +6,14 @@ from io import StringIO
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from types import SimpleNamespace
+from unittest import skipUnless
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, close_old_connections
+from django.db import IntegrityError, close_old_connections, connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -1359,6 +1360,7 @@ class PersonalizationServiceTests(TestCase):
 
 
 class AddTestBottlesCommandTests(TestCase):
+    @skipUnless(connection.vendor == "sqlite", "Synthetic bottle seeding is SQLite-only.")
     @override_settings(DEBUG=True)
     def test_command_is_safe_deterministic_and_idempotent(self):
         output = StringIO()
@@ -1393,6 +1395,7 @@ class AddTestBottlesCommandTests(TestCase):
         self.assertFalse(User.objects.filter(username="test_user").exists())
         self.assertFalse(Bottle.objects.exists())
 
+    @skipUnless(connection.vendor == "sqlite", "Synthetic bottle seeding is SQLite-only.")
     @override_settings(DEBUG=True)
     def test_zero_count_does_not_create_a_test_account(self):
         call_command("add_test_bottles", count=0, stdout=StringIO())
@@ -1400,6 +1403,7 @@ class AddTestBottlesCommandTests(TestCase):
         self.assertFalse(User.objects.filter(username="test_user").exists())
         self.assertFalse(Bottle.objects.exists())
 
+    @skipUnless(connection.vendor == "sqlite", "Synthetic bottle seeding is SQLite-only.")
     @override_settings(DEBUG=True)
     def test_command_disables_legacy_plaintext_test_password(self):
         legacy_user = User.objects.create(
