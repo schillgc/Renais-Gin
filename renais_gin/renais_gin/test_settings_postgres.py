@@ -1,4 +1,5 @@
 """Isolated settings for PostgreSQL-backed integration tests."""
+import os
 import tempfile
 from pathlib import Path
 
