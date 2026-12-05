@@ -3,7 +3,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from .settings import *  # noqa: F403
+from .settings import *  # noqa: F401,F403
+
 
 _TEST_ROOT = tempfile.TemporaryDirectory(prefix="renais-gin-postgres-tests-")
 
