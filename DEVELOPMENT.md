@@ -38,7 +38,7 @@ The core web app needs only these packages. `requirements.txt` also pins the opt
 
 ## Configure Django
 
-Settings are read directly from environment variables; the project does not automatically load `.env` files. Generate a unique local key and configure the development host list in your current shell:
+Settings are read directly from environment variables; the project does not automatically load `.env` files. The `manage.py` command-line entry point defaults to development mode and loopback hosts (`localhost`, `127.0.0.1`, and `[::1]`) only when `DJANGO_DEBUG` and `DJANGO_ALLOWED_HOSTS` are unset. Generate a unique local key, which remains required, and set it in your current shell:
 
 ```bash
 # macOS/Linux
@@ -54,7 +54,7 @@ $env:DJANGO_DEBUG = "true"
 $env:DJANGO_ALLOWED_HOSTS = "localhost,127.0.0.1,testserver"
 ```
 
-The local path uses SQLite only with `DJANGO_DEBUG=true` (as in the commands above). A non-debug process must set `DJANGO_DB_ENGINE=postgresql` and configure `DJANGO_DB_NAME`, `DJANGO_DB_USER`, `DJANGO_DB_PASSWORD`, and `DJANGO_DB_HOST`; the backend value is `postgresql` or `postgres`, not a Django engine import path. `DJANGO_DB_PORT` defaults to `5432`. Connections require certificate verification: `DJANGO_DB_SSLMODE` defaults to `verify-full` and also accepts `verify-ca`; use `DJANGO_DB_SSLROOTCERT` for a provider CA bundle. Unverified TLS modes are rejected. Never use production credentials in a development environment.
+The local path uses SQLite only with `DJANGO_DEBUG=true`. A deployment must explicitly set `DJANGO_DEBUG=false`, its production `DJANGO_ALLOWED_HOSTS`, `DJANGO_DB_ENGINE=postgresql`, and `DJANGO_DB_NAME`, `DJANGO_DB_USER`, `DJANGO_DB_PASSWORD`, and `DJANGO_DB_HOST`; the backend value is `postgresql` or `postgres`, not a Django engine import path. `DJANGO_DB_PORT` defaults to `5432`. Connections require certificate verification: `DJANGO_DB_SSLMODE` defaults to `verify-full` and also accepts `verify-ca`; use `DJANGO_DB_SSLROOTCERT` for a provider CA bundle. Unverified TLS modes are rejected. Never use production credentials in a development environment.
 
 ## Run the application
 

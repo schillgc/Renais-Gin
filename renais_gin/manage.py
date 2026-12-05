@@ -6,12 +6,12 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    # `runserver` is the local development entry point. Keep it usable when
-    # launched from a shell that does not inherit the IDE's local env vars.
-    # Explicit environment values still win, and deployed WSGI/ASGI entry
-    # points continue to require production hosts and database settings.
-    if sys.argv[1:2] == ['runserver']:
-        os.environ.setdefault('DJANGO_DEBUG', 'true')
+    # The management CLI is the local development entry point. Provide safe
+    # loopback defaults when shell/IDE environment variables are absent.
+    # Explicit deployment values still win; production must set DEBUG=false,
+    # its real hostnames, and PostgreSQL settings in the environment.
+    debug_setting = os.environ.setdefault('DJANGO_DEBUG', 'true')
+    if debug_setting.strip().lower() in {'1', 'true', 'yes', 'on'}:
         os.environ.setdefault(
             'DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1]'
         )
