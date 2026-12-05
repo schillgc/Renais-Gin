@@ -10,17 +10,21 @@
             <div class="pledge-progress-bar"></div>
         </div>
         <div class="row text-center">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="number-circle completed">✓</div>
                 <h5>Register Bottle</h5>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="number-circle active">2</div>
-                <h5>Make Pledge</h5>
+                <h5>Readiness Check</h5>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="number-circle">3</div>
-                <h5>Get Rebate</h5>
+                <h5>Trusted Review</h5>
+            </div>
+            <div class="col-md-3">
+                <div class="number-circle">4</div>
+                <h5>Community Review</h5>
             </div>
         </div>
     </div>
@@ -37,34 +41,92 @@
                 <div class="alert alert-info">
                     <h5>How It Works</h5>
                     <ol>
-                        <li>Submit your pledge to make a positive impact</li>
-                        <li>Our AI validates your pledge's authenticity</li>
-                        <li>The community reviews and approves your pledge</li>
-                        <li>Receive your $5 rebate after approval</li>
+                        <li>The configured AI provider checks clarity and feasibility and suggests edits if the draft is not ready.</li>
+                        <li>A reviewer explicitly granted trusted-review permission makes the second decision.</li>
+                        <li>One community approval is required for initial rebate eligibility; additional approvals are counted as community support.</li>
                     </ol>
+                    <p class="mb-0 small">The AI flags possible harm or policy concerns, but cannot certify legality, morality, actual impact, or alignment with anyone's personal or company values. Every passing draft still gets human review before community review. No rebate amount or payment integration is configured, so eligibility is not a payment.</p>
                 </div>
 
-                <form method="post">
+                {% if not ai_enabled %}
+                <div class="alert alert-warning">
+                    Automated readiness review is not configured. Pledges cannot be submitted until an AI provider is enabled.
+                </div>
+                {% endif %}
+                {% if readiness_feedback %}
+                <div class="alert alert-info" role="status">
+                    <h5>Readiness feedback</h5>
+                    <p class="mb-0">{{ readiness_feedback|linebreaksbr }}</p>
+                    {% if readiness_concerns %}
+                    <p class="mb-1 mt-2"><strong>Possible concerns to address:</strong></p>
+                    <ul class="mb-0">
+                        {% for concern in readiness_concerns %}<li>{{ concern }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <form id="pledge-submission-form" method="post">
                     {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in form.non_field_errors %}<p class="mb-0">{{ error }}</p>{% endfor %}
+                    </div>
+                    {% endif %}
                     <div class="mb-3">
-                        <label for="pledge_text" class="form-label">Your Pledge</label>
-                        <textarea class="form-control" id="pledge_text" name="pledge_text" rows="4"
-                                  placeholder="I pledge to use this rebate to..." required></textarea>
-                        <div class="form-text">Describe how you'll use the $5 rebate to better your corner of the world</div>
+                        <label for="{{ form.pledge_text.id_for_label }}" class="form-label">Your Pledge</label>
+                        {{ form.pledge_text }}
+                        {% for error in form.pledge_text.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                        <div class="form-text">Describe a specific, measurable commitment to your community</div>
                     </div>
 
                     <div class="mb-3">
-                        <label for="impact_plan" class="form-label">Impact Plan</label>
-                        <textarea class="form-control" id="impact_plan" name="impact_plan" rows="3"
-                                  placeholder="I'll accomplish this by..." required></textarea>
+                        <label for="{{ form.impact_plan.id_for_label }}" class="form-label">Impact Plan</label>
+                        {{ form.impact_plan }}
+                        {% for error in form.impact_plan.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
                         <div class="form-text">Explain how you'll implement your pledge</div>
                     </div>
 
+                    {% if ai_enabled %}
+                    <div class="form-check mb-3">
+                        {{ form.ai_consent }}
+                        <label class="form-check-label" for="{{ form.ai_consent.id_for_label }}">
+                            I consent to send this pledge and impact plan to the configured {{ ai_provider }} provider for a readiness review.
+                        </label>
+                        {% for error in form.ai_consent.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                        <div class="form-text">The provider receives this text. Do not include sensitive personal information. The AI response is advisory and may be wrong.</div>
+                    </div>
+                    {% endif %}
+
                     <div class="text-center">
-                        <button type="submit" class="btn renais-btn-primary btn-lg">Submit Pledge & Complete Registration</button>
+                        <button type="submit" class="btn renais-btn-primary btn-lg" {% if not ai_enabled %}disabled{% endif %}>Check Readiness & Submit</button>
                         <a href="{% url 'core:dashboard' %}" class="btn btn-outline-secondary ms-2">Skip for Now</a>
                     </div>
                 </form>
+
+                {% if ai_enabled %}
+                <section id="pledge-ai-coach"
+                         class="border rounded p-3 mt-4"
+                         data-endpoint="{% url 'core:ai_pledge_coach' %}">
+                    <h5>Optional AI writing suggestions</h5>
+                    <p class="mb-2">
+                        The configured {{ ai_provider }} provider receives the draft you submit here.
+                        This app does not save the prompt or feedback; provider handling follows that
+                        provider's terms. Suggestions cannot approve a pledge or verify impact. Do not
+                        include sensitive personal information.
+                    </p>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="pledge-ai-consent">
+                        <label class="form-check-label" for="pledge-ai-consent">
+                            I agree to send this draft to the configured AI provider for feedback.
+                        </label>
+                    </div>
+                    <button class="btn btn-outline-primary" type="button" id="pledge-ai-request">
+                        Get suggestions
+                    </button>
+                    <div id="pledge-ai-feedback" class="mt-3" aria-live="polite"></div>
+                </section>
+                {% endif %}
             </div>
         </div>
 

@@ -1,267 +1,422 @@
-// Renais Gin Custom JavaScript
-document.addEventListener('DOMContentLoaded', function() {
-    // Initialize tooltips
-    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-        return new bootstrap.Tooltip(tooltipTriggerEl)
-    });
-
-    // Initialize popovers
-    var popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'))
-    var popoverList = popoverTriggerList.map(function (popoverTriggerEl) {
-        return new bootstrap.Popover(popoverTriggerEl)
-    });
-
-    // Auto-dismiss alerts after 5 seconds
-    const alerts = document.querySelectorAll('.alert');
-    alerts.forEach(alert => {
-        setTimeout(() => {
-            const bsAlert = new bootstrap.Alert(alert);
-            bsAlert.close();
-        }, 5000);
-    });
-
-    // Form validation enhancements
-    const forms = document.querySelectorAll('.needs-validation');
-    forms.forEach(form => {
-        form.addEventListener('submit', event => {
-            if (!form.checkValidity()) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
-
-            form.classList.add('was-validated');
-        }, false);
-    });
-
-    // Smooth scrolling for anchor links
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function (e) {
-            e.preventDefault();
-
-            const targetId = this.getAttribute('href');
-            if (targetId === '#') return;
-
-            const targetElement = document.querySelector(targetId);
-            if (targetElement) {
-                targetElement.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
-            }
-        });
-    });
-
-    // Parallax effect for hero sections
-    const heroSections = document.querySelectorAll('.dashboard-hero');
-    if (heroSections.length > 0) {
-        window.addEventListener('scroll', () => {
-            const scrolled = window.pageYOffset;
-            const rate = scrolled * -0.5;
-
-            heroSections.forEach(hero => {
-                hero.style.backgroundPosition = `center ${rate}px`;
-            });
-        });
-    }
-
-    // Karma score animation
-    const karmaScores = document.querySelectorAll('.karma-score');
-    karmaScores.forEach(scoreElement => {
-        const finalValue = parseFloat(scoreElement.textContent);
-        let currentValue = 0;
-        const duration = 2000; // 2 seconds
-        const steps = 60; // 60 frames
-        const increment = finalValue / steps;
-        const stepTime = duration / steps;
-
-        const timer = setInterval(() => {
-            currentValue += increment;
-            if (currentValue >= finalValue) {
-                currentValue = finalValue;
-                clearInterval(timer);
-            }
-            scoreElement.textContent = Math.round(currentValue);
-        }, stepTime);
-    });
-
-    // Image lazy loading
-    if ('IntersectionObserver' in window) {
-        const lazyImages = document.querySelectorAll('img.lazy-load');
-
-        const imageObserver = new IntersectionObserver((entries, observer) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    const img = entry.target;
-                    img.src = img.dataset.src;
-                    img.classList.remove('lazy-load');
-                    imageObserver.unobserve(img);
-                }
-            });
-        });
-
-        lazyImages.forEach(img => {
-            imageObserver.observe(img);
-        });
-    }
-
-    // Dynamic progress bars
-    const progressBars = document.querySelectorAll('.renais-progress-bar');
-    progressBars.forEach(bar => {
-        const width = bar.getAttribute('data-width');
-        if (width) {
-            setTimeout(() => {
-                bar.style.width = width + '%';
-            }, 300);
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("textarea[data-max-length]").forEach((textarea) => {
+        const maxLength = Number.parseInt(textarea.dataset.maxLength, 10);
+        if (!Number.isFinite(maxLength) || maxLength < 1) {
+            return;
         }
+
+        const counter = document.createElement("div");
+        counter.className = "form-text text-end character-counter";
+        textarea.insertAdjacentElement("afterend", counter);
+
+        const updateCounter = () => {
+            const length = textarea.value.length;
+            counter.textContent = `${length}/${maxLength} characters`;
+            counter.style.color = length > maxLength * 0.9
+                ? "#dc3545"
+                : length > maxLength * 0.75
+                    ? "#ffc107"
+                    : "#6c757d";
+        };
+
+        textarea.addEventListener("input", updateCounter);
+        updateCounter();
     });
 
-    // AJAX form submissions
-    const ajaxForms = document.querySelectorAll('form.ajax-form');
-    ajaxForms.forEach(form => {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
+    const holidayHero = document.querySelector("[data-holiday-experience]");
+    if (holidayHero) {
+        initializeHolidayExperience(holidayHero);
+    }
 
-            const formData = new FormData(this);
-            const submitBtn = this.querySelector('button[type="submit"]');
-            const originalText = submitBtn.textContent;
+    const coach = document.getElementById("pledge-ai-coach");
+    if (!coach) {
+        return;
+    }
 
-            // Show loading state
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span class="renais-spinner"></span> Processing...';
+    const requestButton = document.getElementById("pledge-ai-request");
+    const consentCheckbox = document.getElementById("pledge-ai-consent");
+    const feedback = document.getElementById("pledge-ai-feedback");
+    const pledgeForm = document.getElementById("pledge-submission-form");
+    if (!requestButton || !consentCheckbox || !feedback || !pledgeForm) {
+        return;
+    }
 
-            fetch(this.action, {
-                method: this.method,
-                body: formData,
+    requestButton.addEventListener("click", async () => {
+        feedback.textContent = "";
+        if (!consentCheckbox.checked) {
+            feedback.textContent = "Consent is required before sending your draft.";
+            return;
+        }
+
+        const csrfToken = pledgeForm.querySelector('[name="csrfmiddlewaretoken"]')?.value;
+        const pledgeText = pledgeForm.querySelector('[name="pledge_text"]')?.value ?? "";
+        const impactPlan = pledgeForm.querySelector('[name="impact_plan"]')?.value ?? "";
+        if (!csrfToken) {
+            feedback.textContent = "Unable to start a secure request. Reload the page and try again.";
+            return;
+        }
+
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 55_000);
+        requestButton.disabled = true;
+        coach.setAttribute("aria-busy", "true");
+        feedback.textContent = "Requesting suggestions...";
+
+        try {
+            const response = await fetch(coach.dataset.endpoint, {
+                method: "POST",
+                credentials: "same-origin",
+                signal: controller.signal,
                 headers: {
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Show success message
-                    this.innerHTML = `<div class="alert alert-success">${data.message}</div>`;
-
-                    // Redirect if needed
-                    if (data.redirect) {
-                        setTimeout(() => {
-                            window.location.href = data.redirect;
-                        }, 1500);
-                    }
-                } else {
-                    // Show error message
-                    const alert = document.createElement('div');
-                    alert.className = 'alert alert-danger';
-                    alert.textContent = data.message;
-                    this.prepend(alert);
-
-                    // Reset button
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = originalText;
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-
-                // Show error message
-                const alert = document.createElement('div');
-                alert.className = 'alert alert-danger';
-                alert.textContent = 'An error occurred. Please try again.';
-                this.prepend(alert);
-
-                // Reset button
-                submitBtn.disabled = false;
-                submitBtn.textContent = originalText;
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken,
+                },
+                body: JSON.stringify({
+                    pledge_text: pledgeText,
+                    impact_plan: impactPlan,
+                    consent: true,
+                }),
             });
-        });
-    });
-
-    // Pledge character counter
-    const pledgeTextareas = document.querySelectorAll('textarea[data-max-length]');
-    pledgeTextareas.forEach(textarea => {
-        const maxLength = textarea.getAttribute('data-max-length');
-        const counter = document.createElement('div');
-        counter.className = 'form-text text-end character-counter';
-        counter.textContent = `0/${maxLength} characters`;
-
-        textarea.parentNode.appendChild(counter);
-
-        textarea.addEventListener('input', function() {
-            const currentLength = this.value.length;
-            counter.textContent = `${currentLength}/${maxLength} characters`;
-
-            if (currentLength > maxLength * 0.9) {
-                counter.style.color = '#dc3545';
-            } else if (currentLength > maxLength * 0.75) {
-                counter.style.color = '#ffc107';
-            } else {
-                counter.style.color = '#6c757d';
+            const data = await response.json().catch(() => null);
+            if (!response.ok) {
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "AI feedback is temporarily unavailable."
+                );
             }
-        });
-    });
-
-    // Theme switcher (if implemented)
-    const themeSwitcher = document.getElementById('theme-switcher');
-    if (themeSwitcher) {
-        themeSwitcher.addEventListener('click', function() {
-            document.body.classList.toggle('dark-mode');
-
-            const icon = this.querySelector('i');
-            if (document.body.classList.contains('dark-mode')) {
-                icon.classList.remove('fa-moon');
-                icon.classList.add('fa-sun');
-                localStorage.setItem('theme', 'dark');
-            } else {
-                icon.classList.remove('fa-sun');
-                icon.classList.add('fa-moon');
-                localStorage.setItem('theme', 'light');
+            if (typeof data?.feedback !== "string") {
+                throw new Error("AI feedback is temporarily unavailable.");
             }
-        });
-
-        // Check for saved theme preference
-        if (localStorage.getItem('theme') === 'dark') {
-            document.body.classList.add('dark-mode');
-            const icon = themeSwitcher.querySelector('i');
-            icon.classList.remove('fa-moon');
-            icon.classList.add('fa-sun');
+            feedback.textContent = data.feedback;
+        } catch (error) {
+            feedback.textContent = error.name === "AbortError"
+                ? "The request timed out. Try again later."
+                : error.message === "Failed to fetch"
+                    ? "AI feedback is temporarily unavailable."
+                    : error.message || "AI feedback is temporarily unavailable.";
+        } finally {
+            window.clearTimeout(timeout);
+            consentCheckbox.checked = false;
+            requestButton.disabled = false;
+            coach.removeAttribute("aria-busy");
         }
-    }
+    });
 });
 
-// Utility functions
-function debounce(func, wait, immediate) {
-    let timeout;
-    return function() {
-        const context = this, args = arguments;
-        const later = function() {
-            timeout = null;
-            if (!immediate) func.apply(context, args);
-        };
-        const callNow = immediate && !timeout;
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
-        if (callNow) func.apply(context, args);
-    };
-}
+function initializeHolidayExperience(hero) {
+    const regionSelect = hero.querySelector("#holiday-region-select");
+    const banner = hero.querySelector("#holiday-banner");
+    const gallery = hero.querySelector("#holiday-gallery");
+    const artNote = hero.querySelector("#holiday-art-note");
+    if (!regionSelect || !banner || !gallery || !artNote) {
+        return;
+    }
 
-function throttle(func, limit) {
-    let inThrottle;
-    return function() {
-        const args = arguments;
-        const context = this;
-        if (!inThrottle) {
-            func.apply(context, args);
-            inThrottle = true;
-            setTimeout(() => inThrottle = false, limit);
+    const supportedRegions = new Set(
+        Array.from(regionSelect.options, (option) => option.value).filter(Boolean)
+    );
+    const regionNames = (() => {
+        try {
+            return new Intl.DisplayNames([navigator.language], { type: "region" });
+        } catch {
+            return null;
         }
+    })();
+    const regionNameOverrides = {
+        CD: "Democratic Republic of the Congo",
+        CG: "Republic of the Congo",
+        FM: "Federated States of Micronesia",
+        KP: "North Korea",
+        KR: "South Korea",
+    };
+    const regionOptions = Array.from(regionSelect.options);
+    const placeholderOption = regionOptions.shift();
+    regionOptions.forEach((option) => {
+        const localizedName = regionNameOverrides[option.value]
+            || regionNames?.of(option.value);
+        if (localizedName && localizedName.toUpperCase() !== option.value) {
+            option.textContent = localizedName;
+        }
+    });
+    const regionCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+    regionOptions.sort((first, second) =>
+        regionCollator.compare(first.textContent, second.textContent)
+        || first.value.localeCompare(second.value)
+    );
+    regionSelect.replaceChildren(placeholderOption, ...regionOptions);
+
+    const getRegion = (value) => {
+        let code = typeof value === "string" ? value.toUpperCase() : "";
+        if (code === "UK" && supportedRegions.has("GB")) {
+            code = "GB";
+        }
+        return supportedRegions.has(code) ? code : "";
+    };
+    const getStoredRegion = () => {
+        try {
+            return getRegion(window.localStorage.getItem("renais-holiday-region"));
+        } catch {
+            return "";
+        }
+    };
+    const browserRegion = (() => {
+        const locales = navigator.languages?.length
+            ? navigator.languages
+            : [navigator.language];
+        for (const locale of locales) {
+            try {
+                const region = getRegion(new Intl.Locale(locale).region);
+                if (region) {
+                    return region;
+                }
+            } catch {
+                const region = getRegion(locale.match(/-([A-Za-z]{2})(?:-|$)/)?.[1]);
+                if (region) {
+                    return region;
+                }
+            }
+        }
+        return "";
+    })();
+    const initialRegion = getStoredRegion()
+        || getRegion(hero.dataset.profileCountry)
+        || getRegion(hero.dataset.geolocationCountry)
+        || browserRegion;
+
+    let activeRequest = 0;
+    const loadHolidays = async (countryCode) => {
+        const requestId = ++activeRequest;
+        banner.hidden = false;
+        banner.textContent = "Finding upcoming celebrations...";
+        gallery.hidden = true;
+        gallery.replaceChildren();
+        artNote.hidden = true;
+        hero.setAttribute("aria-busy", "true");
+        hero.removeAttribute("data-season");
+
+        try {
+            const localNow = new Date();
+            const localDate = [
+                localNow.getFullYear(),
+                String(localNow.getMonth() + 1).padStart(2, "0"),
+                String(localNow.getDate()).padStart(2, "0"),
+            ].join("-");
+            const endpoint = new URL(hero.dataset.holidayEndpoint, window.location.origin);
+            endpoint.searchParams.set("country", countryCode);
+            endpoint.searchParams.set("today", localDate);
+            const response = await fetch(endpoint, { credentials: "same-origin" });
+            const data = await response.json();
+            if (!response.ok || !Array.isArray(data.holidays)) {
+                throw new Error("Holiday information is unavailable.");
+            }
+            if (requestId !== activeRequest) {
+                return;
+            }
+
+            const firstHoliday = data.holidays[0];
+            const allowedSeasons = new Set([
+                "new-year", "winter", "spring", "summer", "autumn",
+            ]);
+            if (firstHoliday && allowedSeasons.has(firstHoliday.season)) {
+                hero.dataset.season = firstHoliday.season;
+            }
+            const regionName = typeof data.country_name === "string"
+                ? data.country_name
+                : regionNames?.of(countryCode) || countryCode;
+            const imageGenerationAvailable = data.image_generation_available === true;
+            if (firstHoliday) {
+                const holidayDate = new Date(`${firstHoliday.date}T12:00:00`);
+                const formattedDate = Number.isNaN(holidayDate.getTime())
+                    ? firstHoliday.date
+                    : new Intl.DateTimeFormat(navigator.language, {
+                        dateStyle: "long",
+                    }).format(holidayDate);
+                banner.textContent = `Upcoming in ${regionName}: ${firstHoliday.name} · ${formattedDate}`;
+                artNote.textContent = imageGenerationAvailable
+                    ? "The configured image generator creates a country-specific picture for each holiday. Generated pictures are cached to avoid repeat requests; they are creative interpretations, not official cultural depictions."
+                    : "AI picture generation is not configured on this server. These locally styled scenes are placeholders; no external image service is contacted.";
+                const imageTasks = [];
+                data.holidays.forEach((holiday, index) => {
+                    if (
+                        typeof holiday.name !== "string"
+                        || typeof holiday.date !== "string"
+                        || !/^\d{4}-\d{2}-\d{2}$/.test(holiday.date)
+                    ) {
+                        return;
+                    }
+                    const card = document.createElement("article");
+                    card.className = index === 0
+                        ? "holiday-card holiday-card--featured"
+                        : "holiday-card";
+                    const art = document.createElement("div");
+                    art.className = "holiday-card__art";
+                    if (allowedSeasons.has(holiday.season)) {
+                        art.dataset.season = holiday.season;
+                    }
+                    const image = document.createElement("img");
+                    image.alt = `Holiday artwork for ${holiday.name} in ${regionName}`;
+                    image.loading = index === 0 ? "eager" : "lazy";
+                    image.decoding = "async";
+                    image.hidden = true;
+                    const status = document.createElement("span");
+                    status.className = "holiday-card__status";
+                    status.setAttribute("role", "status");
+                    status.textContent = imageGenerationAvailable
+                        ? "Generating a country-specific AI picture..."
+                        : "AI picture generator not configured";
+                    art.append(image, status);
+
+                    const details = document.createElement("div");
+                    details.className = "holiday-card__details";
+                    const name = document.createElement("h2");
+                    name.textContent = holiday.name;
+                    const date = document.createElement("time");
+                    date.dateTime = holiday.date;
+                    const displayDate = new Date(`${holiday.date}T12:00:00`);
+                    date.textContent = Number.isNaN(displayDate.getTime())
+                        ? holiday.date
+                        : new Intl.DateTimeFormat(navigator.language, {
+                            dateStyle: "long",
+                        }).format(displayDate);
+                    details.append(name, date);
+
+                    const artDirection = holiday.art_direction
+                        && typeof holiday.art_direction === "object"
+                        ? holiday.art_direction
+                        : {};
+                    if (typeof artDirection.goodwill === "string") {
+                        const goodwill = document.createElement("p");
+                        goodwill.className = "holiday-card__goodwill";
+                        goodwill.textContent = artDirection.goodwill;
+                        details.append(goodwill);
+                    }
+                    if (typeof artDirection.local_cue === "string" && artDirection.local_cue) {
+                        const localCue = document.createElement("p");
+                        localCue.className = "holiday-card__local-cue";
+                        localCue.textContent = artDirection.local_cue;
+                        details.append(localCue);
+                    }
+                    card.append(art, details);
+                    gallery.append(card);
+
+                    if (imageGenerationAvailable) {
+                        imageTasks.push(
+                            requestHolidayImage(hero, countryCode, localDate, holiday.date)
+                            .then((imageURL) => {
+                                if (requestId !== activeRequest) {
+                                    return;
+                                }
+                                image.addEventListener("error", () => {
+                                    image.hidden = true;
+                                    status.textContent = "AI picture unavailable · local scene shown";
+                                    card.classList.add("uses-fallback");
+                                }, { once: true });
+                                image.addEventListener("load", () => {
+                                    status.hidden = true;
+                                }, { once: true });
+                                image.src = imageURL;
+                                image.hidden = false;
+                                card.classList.add("has-image");
+                            })
+                            .catch(() => {
+                                if (requestId !== activeRequest) {
+                                    return;
+                                }
+                                status.textContent = "AI picture unavailable · local scene shown";
+                                card.classList.add("uses-fallback");
+                            })
+                        );
+                    } else {
+                        card.classList.add("uses-fallback");
+                    }
+                });
+                gallery.dataset.count = String(gallery.childElementCount);
+                gallery.hidden = gallery.childElementCount === 0;
+                artNote.hidden = gallery.hidden;
+                await Promise.allSettled(imageTasks);
+            } else {
+                banner.textContent = `No upcoming public holidays are listed in the next 60 days for ${regionName}.`;
+            }
+        } catch {
+            if (requestId === activeRequest) {
+                banner.textContent = "Upcoming celebrations are temporarily unavailable.";
+            }
+        } finally {
+            if (requestId === activeRequest) {
+                hero.removeAttribute("aria-busy");
+            }
+        }
+    };
+
+    regionSelect.value = initialRegion;
+    regionSelect.addEventListener("change", () => {
+        const region = getRegion(regionSelect.value);
+        try {
+            if (region) {
+                window.localStorage.setItem("renais-holiday-region", region);
+            } else {
+                window.localStorage.removeItem("renais-holiday-region");
+            }
+        } catch {
+            // Region selection still works for this page when storage is unavailable.
+        }
+        if (region) {
+            loadHolidays(region);
+        } else {
+            activeRequest += 1;
+            hero.removeAttribute("data-season");
+            hero.removeAttribute("aria-busy");
+            banner.hidden = true;
+            gallery.hidden = true;
+            gallery.replaceChildren();
+            artNote.hidden = true;
+        }
+    });
+
+    if (initialRegion) {
+        loadHolidays(initialRegion);
     }
 }
 
-// Export for use in other modules (if needed)
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-        debounce,
-        throttle
-    };
+async function requestHolidayImage(hero, countryCode, today, holidayDate) {
+    const endpoint = new URL(
+        hero.dataset.holidayImageEndpoint,
+        window.location.origin
+    );
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 70_000);
+    try {
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+            const response = await fetch(endpoint, {
+                method: "POST",
+                credentials: "same-origin",
+                signal: controller.signal,
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": hero.dataset.csrfToken,
+                },
+                body: JSON.stringify({
+                    country: countryCode,
+                    today,
+                    holiday_date: holidayDate,
+                }),
+            });
+            if (response.status === 202) {
+                await new Promise((resolve) => window.setTimeout(resolve, 1500));
+                continue;
+            }
+            const data = await response.json().catch(() => null);
+            if (response.ok && data?.status === "ready" && typeof data.url === "string") {
+                const imageURL = new URL(data.url, window.location.origin);
+                if (imageURL.origin === window.location.origin) {
+                    return imageURL.toString();
+                }
+            }
+            throw new Error("Holiday artwork is unavailable.");
+        }
+        throw new Error("Holiday artwork is still being generated.");
+    } finally {
+        window.clearTimeout(timeout);
+    }
 }

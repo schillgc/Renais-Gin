@@ -1,8 +1,8 @@
 import hashlib
 import json
-import os
-from datetime import datetime
 from io import BytesIO
+from pathlib import PurePosixPath
+from uuid import uuid4
 
 import qrcode
 from django.contrib.auth.models import User
@@ -31,9 +31,6 @@ class Bottle(models.Model):
     registered_to = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     registration_date = models.DateTimeField(null=True, blank=True)
     qr_code = models.ImageField(upload_to='qr_codes/', null=True, blank=True)
-
-    def __str__(self):
-        return f"Bottle {self.bottle_id}"
 
     def generate_qr_code(self):
         bottle_data = {
@@ -73,6 +70,7 @@ class Bottle(models.Model):
 class KarmaPledge(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),
+        ('needs_trusted_review', 'Needs Trusted Review'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
         ('needs_review', 'Needs Review'),
@@ -96,16 +94,74 @@ class KarmaPledge(models.Model):
     validations = models.JSONField(default=list)
     timestamp = models.DateTimeField(auto_now_add=True)
     rebate_processed = models.BooleanField(default=False)
+    readiness_feedback = models.TextField(blank=True)
+    readiness_concerns = models.JSONField(default=list)
+    readiness_checked_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        permissions = [
+            (
+                "review_trusted_pledge",
+                "Can perform the trusted review stage for pledges",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'bottle'],
+                name='unique_pledge_per_user_bottle',
+            )
+        ]
+        indexes = [
+            models.Index(fields=["timestamp"], name="pledge_timestamp_idx"),
+            models.Index(
+                fields=["status", "timestamp"],
+                name="pledge_status_time_idx",
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.submission_id:
             self.submission_id = hashlib.sha256(
-                f"{self.user.id}{self.bottle.bottle_id}{datetime.now().isoformat()}".encode()
+                f"{self.user_id}:{self.bottle_id}:{uuid4()}".encode()
             ).hexdigest()[:16]
         super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Pledge {self.submission_id} by {self.user.username}"
+
+
+class PledgeVote(models.Model):
+    STAGE_CHOICES = [
+        ("trusted_review", "Trusted review"),
+        ("community", "Community review"),
+    ]
+
+    pledge = models.ForeignKey(
+        KarmaPledge,
+        on_delete=models.CASCADE,
+        related_name='votes',
+    )
+    voter = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pledge_votes')
+    approval = models.BooleanField()
+    stage = models.CharField(
+        max_length=20,
+        choices=STAGE_CHOICES,
+        default="community",
+    )
+    comments = models.TextField(blank=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pledge', 'voter'],
+                name='unique_vote_per_pledge_voter',
+            )
+        ]
+
+    def __str__(self):
+        vote = 'approved' if self.approval else 'rejected'
+        return f"{self.voter.username} {vote} {self.pledge.submission_id}"
 
 
 class CommunityCircle(models.Model):
@@ -135,15 +191,98 @@ class MovementMetrics(models.Model):
         return f"Movement Metrics - {self.last_updated}"
 
 
+class AIUsageRecord(models.Model):
+    PROVIDER_CHOICES = [
+        ("ollama", "Ollama"),
+        ("cloudflare", "Cloudflare Workers AI"),
+        ("local", "Local Stable Diffusion"),
+    ]
+    FEATURE_CHOICES = [
+        ("pledge_coach", "Pledge coach"),
+        ("pledge_readiness", "Pledge readiness review"),
+        ("holiday_image", "Holiday image"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="ai_usage_records",
+    )
+    provider = models.CharField(max_length=16, choices=PROVIDER_CHOICES)
+    feature = models.CharField(max_length=32, choices=FEATURE_CHOICES)
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["user", "requested_at"],
+                name="ai_usage_user_time_idx",
+            ),
+            models.Index(
+                fields=["provider", "requested_at"],
+                name="ai_usage_provider_time_idx",
+            ),
+        ]
+
+
+class AIUsageDailyQuota(models.Model):
+    provider = models.CharField(
+        max_length=16,
+        choices=AIUsageRecord.PROVIDER_CHOICES,
+    )
+    usage_date = models.DateField()
+    request_count = models.PositiveIntegerField(default=0)
+    image_request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "usage_date"],
+                name="ai_usage_provider_day_unique",
+            ),
+        ]
+
+
+class HolidayImageCache(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("ready", "Ready"),
+        ("failed", "Failed"),
+    ]
+
+    cache_key = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=12,
+        choices=STATUS_CHOICES,
+        default="pending",
+    )
+    image_file = models.FileField(upload_to="holiday_images/", blank=True)
+    image_type = models.CharField(max_length=32, blank=True)
+    provider = models.CharField(max_length=16, blank=True)
+    retry_after = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 def user_pdf_upload_path(instance, filename):
-    # File will be uploaded to MEDIA_ROOT/pdfs/user_uploads/<user_id>/<filename>
-    return os.path.join('pdfs', 'user_uploads', str(instance.user.id), filename)
+    safe_filename = PurePosixPath(filename.replace("\\", "/")).name
+    return PurePosixPath(
+        "pdfs",
+        "user_uploads",
+        str(instance.user_id),
+        safe_filename,
+    ).as_posix()
 
 
 def report_pdf_upload_path(instance, filename):
-    # File will be uploaded to MEDIA_ROOT/pdfs/generated_reports/<year>/<month>/<filename>
     date_path = timezone.now().strftime('%Y/%m')
-    return os.path.join('pdfs', 'generated_reports', date_path, filename)
+    safe_filename = PurePosixPath(filename.replace("\\", "/")).name
+    return PurePosixPath(
+        "pdfs",
+        "generated_reports",
+        date_path,
+        safe_filename,
+    ).as_posix()
 
 
 class UserPDFDocument(models.Model):

@@ -1,8 +1,8 @@
 """Standard-library source contracts for public Django API boundaries."""
 
 import ast
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VIEWS_PATH = ROOT / "core" / "views.py"
