@@ -495,7 +495,8 @@ class HolidayImageCleanupTests(TestCase):
                 )
                 image_name = asset.image_file.name
 
-                prune_ai_usage_records()
+                with self.captureOnCommitCallbacks(execute=True):
+                    prune_ai_usage_records()
 
                 self.assertFalse(asset.image_file.storage.exists(image_name))
                 self.assertFalse(

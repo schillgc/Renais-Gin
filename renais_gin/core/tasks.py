@@ -27,8 +27,5 @@ def prune_ai_usage_records():
         days=settings.HOLIDAY_IMAGE_RETENTION_DAYS
     )
     expired_images = HolidayImageCache.objects.filter(updated_at__lt=image_cutoff)
-    for image in expired_images.iterator():
-        if image.image_file:
-            image.image_file.delete(save=False)
     deleted_image_count, _ = expired_images.delete()
     return deleted_count + deleted_quota_count + deleted_image_count
