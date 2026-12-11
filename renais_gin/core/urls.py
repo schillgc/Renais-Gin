@@ -10,6 +10,7 @@ urlpatterns = [
     path('ai/pledge-coach/', views.ai_pledge_coach, name='ai_pledge_coach'),
     path('validate-pledge/<int:pledge_id>/', views.validate_pledge, name='validate_pledge'),
     path('api/holidays/', views.api_holidays, name='api_holidays'),
+    path('api/goodwill/', views.api_goodwill, name='api_goodwill'),
     path('api/holiday-image/', views.api_holiday_image, name='api_holiday_image'),
     path(
         'api/holiday-images/<int:image_id>/',

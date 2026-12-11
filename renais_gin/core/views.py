@@ -33,6 +33,7 @@ from .forms import (
     PledgeSubmissionForm,
     SignupForm,
 )
+from .goodwill import get_goodwill_digest
 from .models import (
     AIUsageDailyQuota,
     AIUsageRecord,
@@ -652,6 +653,16 @@ def api_holidays(request):
         "image_generation_available": is_image_generation_available(),
         "holidays": upcoming_holidays,
     })
+
+
+@login_required
+@require_GET
+def api_goodwill(request):
+    """Return cached public headlines for the selected country or global feed."""
+    country_code = request.GET.get("country", "").strip().upper()
+    if country_code and country_code not in HolidayCalendarService.supported_regions():
+        return JsonResponse({"error": "Select a supported country or region."}, status=400)
+    return JsonResponse(get_goodwill_digest(country_code))
 
 
 @login_required

@@ -66,6 +66,24 @@
     </div>
 </section>
 
+<section class="goodwill-feed" data-goodwill-feed
+         data-endpoint="{% url 'core:api_goodwill' %}"
+         aria-labelledby="goodwill-heading" aria-busy="true">
+    <div class="goodwill-feed__heading">
+        <div>
+            <p class="goodwill-feed__eyebrow">A hopeful scan of the world</p>
+            <h2 id="goodwill-heading">Good in motion</h2>
+            <p>Recent reporting on people helping people and the planet. Choose a region above to bring nearby publishers into the mix.</p>
+        </div>
+        <span class="goodwill-feed__refresh" data-goodwill-updated>Loading recent stories…</span>
+    </div>
+    <p class="goodwill-feed__note">Headlines are reported by third-party publishers and are not independently verified. Your pledge text is never shared with the news service.</p>
+    <div class="goodwill-prompts" data-goodwill-prompts aria-live="polite">
+        <p class="text-muted">Finding recent stories to spark reflection…</p>
+    </div>
+    <p class="goodwill-feed__source">News index: <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">GDELT Project</a>. Prompt themes are adapted from <a href="https://www.vogue.com/article/in-the-bag-with-emma-watson" target="_blank" rel="noopener noreferrer">Vogue’s account of Emma Watson’s journal</a>.</p>
+</section>
+
 <div class="row">
     <!-- User Stats -->
     <div class="col-md-4 mb-4">
