@@ -28,6 +28,11 @@ document.addEventListener("DOMContentLoaded", () => {
         initializeHolidayExperience(holidayHero);
     }
 
+    const goodwillFeed = document.querySelector("[data-goodwill-feed]");
+    if (goodwillFeed) {
+        initializeGoodwillFeed(goodwillFeed);
+    }
+
     const coach = document.getElementById("pledge-ai-coach");
     if (!coach) {
         return;
@@ -352,6 +357,9 @@ function initializeHolidayExperience(hero) {
     regionSelect.value = initialRegion;
     regionSelect.addEventListener("change", () => {
         const region = getRegion(regionSelect.value);
+        document.dispatchEvent(new CustomEvent("renais:region-change", {
+            detail: { region },
+        }));
         try {
             if (region) {
                 window.localStorage.setItem("renais-holiday-region", region);
@@ -377,6 +385,102 @@ function initializeHolidayExperience(hero) {
     if (initialRegion) {
         loadHolidays(initialRegion);
     }
+}
+
+function initializeGoodwillFeed(feed) {
+    const container = feed.querySelector("[data-goodwill-prompts]");
+    const updated = feed.querySelector("[data-goodwill-updated]");
+    if (!container || !updated) {
+        return;
+    }
+    let requestId = 0;
+
+    const loadDigest = async (countryCode = "") => {
+        const currentRequest = ++requestId;
+        feed.setAttribute("aria-busy", "true");
+        updated.textContent = "Finding recent stories…";
+        const endpoint = new URL(feed.dataset.endpoint, window.location.origin);
+        if (/^[A-Z]{2}$/.test(countryCode)) {
+            endpoint.searchParams.set("country", countryCode);
+        }
+        try {
+            const response = await fetch(endpoint, {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            });
+            const data = await response.json();
+            if (!response.ok || !Array.isArray(data.prompts)) {
+                throw new Error("The news digest is unavailable.");
+            }
+            if (currentRequest !== requestId) return;
+            container.replaceChildren();
+            let storyCount = 0;
+            data.prompts.forEach((prompt) => {
+                const card = document.createElement("article");
+                card.className = "goodwill-prompt";
+                const title = document.createElement("h3");
+                title.textContent = typeof prompt.title === "string" ? prompt.title : "A moment to reflect";
+                const hint = document.createElement("p");
+                hint.className = "goodwill-prompt__hint";
+                hint.textContent = typeof prompt.hint === "string" ? prompt.hint : "Take a moment to notice the good around you.";
+                card.append(title, hint);
+
+                const stories = Array.isArray(prompt.stories) ? prompt.stories.slice(0, 3) : [];
+                if (stories.length) {
+                    const list = document.createElement("ul");
+                    list.className = "goodwill-stories";
+                    stories.forEach((story) => {
+                        if (typeof story.title !== "string" || typeof story.url !== "string") return;
+                        let storyUrl;
+                        try {
+                            storyUrl = new URL(story.url);
+                        } catch {
+                            return;
+                        }
+                        if (storyUrl.protocol !== "https:") return;
+                        const item = document.createElement("li");
+                        const link = document.createElement("a");
+                        link.href = storyUrl.href;
+                        link.target = "_blank";
+                        link.rel = "noopener noreferrer";
+                        link.textContent = story.title;
+                        const source = document.createElement("span");
+                        source.textContent = typeof story.source === "string" ? story.source : "News source";
+                        item.append(link, source);
+                        list.append(item);
+                        storyCount += 1;
+                    });
+                    if (list.childElementCount) card.append(list);
+                }
+                container.append(card);
+            });
+            if (!container.childElementCount) {
+                container.textContent = "No recent headlines are available right now. Please check back soon.";
+            } else if (!storyCount) {
+                const empty = document.createElement("p");
+                empty.className = "goodwill-feed__empty";
+                empty.textContent = "No matching headlines are available right now. The reflection prompts are here whenever you need them.";
+                container.append(empty);
+            }
+            const updatedAt = Date.parse(data.updated_at || "");
+            updated.textContent = Number.isNaN(updatedAt)
+                ? "Recently indexed"
+                : `Updated ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(updatedAt)}`;
+        } catch {
+            if (currentRequest === requestId) {
+                container.textContent = "The news feed is temporarily unavailable. Your reflection prompts are still ready: notice joy, kindness, and something you did well.";
+                updated.textContent = "Headlines unavailable";
+            }
+        } finally {
+            if (currentRequest === requestId) feed.removeAttribute("aria-busy");
+        }
+    };
+
+    const selectedRegion = document.querySelector("#holiday-region-select")?.value || "";
+    loadDigest(selectedRegion);
+    document.addEventListener("renais:region-change", (event) => {
+        loadDigest(event.detail?.region || "");
+    });
 }
 
 async function requestHolidayImage(hero, countryCode, today, holidayDate) {
