@@ -1,5 +1,7 @@
 # Renais Gin
 
+[![CI](https://github.com/schillgc/Renais-Gin/actions/workflows/renais-gin-domain-tests.yml/badge.svg)](https://github.com/schillgc/Renais-Gin/actions/workflows/renais-gin-domain-tests.yml)
+
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
 [![Django 6.1.4](https://img.shields.io/badge/django-6.1.4-green)](https://www.djangoproject.com/)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](https://www.gnu.org/licenses/agpl-3.0.html)
@@ -161,3 +163,15 @@ SQLite is permitted only with `DJANGO_DEBUG=true`. Every non-debug process must 
 ## Status and license
 
 This repository is an independently maintained demonstration. It does not establish product authenticity, environmental outcomes, financial rewards, or endorsement by a brand or supplier. See [LICENSE](LICENSE) for the GNU Affero General Public License version 3.
+
+## Tech stack
+
+Python 3.12 · Django 6.1.4 · Celery · Jekyll demo site.
+
+## Contributing
+
+Issues and pull requests are welcome. Keep changes small and reviewed, preserve historical/archival material unless a change explicitly targets it, never commit secrets or real `.env` values (use the example env file where one exists), and run the repository's existing checks before opening a pull request.
+
+## License
+
+Licensed under the [AGPL-3.0](LICENSE) license — see the `LICENSE` file for the full text.
