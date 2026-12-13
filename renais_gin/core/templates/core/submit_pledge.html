@@ -42,6 +42,7 @@
                     <h5>How It Works</h5>
                     <ol>
                         <li>The configured AI provider checks clarity and feasibility and suggests edits if the draft is not ready.</li>
+                        <li>If the provider is temporarily unavailable, your draft is saved for an authorized reviewer to perform the readiness check manually.</li>
                         <li>A reviewer explicitly granted trusted-review permission makes the second decision.</li>
                         <li>One community approval is required for initial rebate eligibility; additional approvals are counted as community support.</li>
                     </ol>
@@ -56,11 +57,11 @@
                 {% if readiness_feedback %}
                 <div class="alert alert-info" role="status">
                     <h5>Readiness feedback</h5>
-                    <p class="mb-0">{{ readiness_feedback|linebreaksbr }}</p>
+                    <p class="mb-0" data-translation-private>{{ readiness_feedback|linebreaksbr }}</p>
                     {% if readiness_concerns %}
                     <p class="mb-1 mt-2"><strong>Possible concerns to address:</strong></p>
                     <ul class="mb-0">
-                        {% for concern in readiness_concerns %}<li>{{ concern }}</li>{% endfor %}
+                        {% for concern in readiness_concerns %}<li data-translation-private>{{ concern }}</li>{% endfor %}
                     </ul>
                     {% endif %}
                 </div>

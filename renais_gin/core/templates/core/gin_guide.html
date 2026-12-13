@@ -176,8 +176,8 @@
 
             {% if gin.my_logs %}
             <details class="gin-private-log">
-                <summary>Your private tastings ({{ gin.my_logs|length }})</summary>
-                {% for log in gin.my_logs %}<div class="gin-private-entry"><strong>{{ log.tasted_on|date:"M j, Y" }}{% if log.rating_label %} · {{ log.rating_label }}{% endif %}</strong>{% if log.favorite_serve %}<span>{{ log.favorite_serve }}</span>{% endif %}{% if log.tasting_notes %}<p>{{ log.tasting_notes }}</p>{% endif %}<form method="post" action="{% url 'core:gin_tasting_delete' log.id %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Delete this entry</button></form></div>{% endfor %}
+                <summary data-translation-private>Your private tastings ({{ gin.my_logs|length }})</summary>
+                {% for log in gin.my_logs %}<div class="gin-private-entry" data-translation-private><strong>{{ log.tasted_on|date:"M j, Y" }}{% if log.rating_label %} · {{ log.rating_label }}{% endif %}</strong>{% if log.favorite_serve %}<span>{{ log.favorite_serve }}</span>{% endif %}{% if log.tasting_notes %}<p>{{ log.tasting_notes }}</p>{% endif %}<form method="post" action="{% url 'core:gin_tasting_delete' log.id %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Delete this entry</button></form></div>{% endfor %}
             </details>
             {% endif %}
 

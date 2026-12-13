@@ -14,20 +14,24 @@
                 </h1>
             </div>
             <div class="card-body">
-                <p class="text-muted mb-1">Submitted by {{ pledge.user.username }}</p>
+                <p class="text-muted mb-1">Submitted by <span data-translation-private>{{ pledge.user.username }}</span></p>
                 <h2 class="h5">Pledge</h2>
-                <p>{{ pledge.pledge_text|linebreaksbr }}</p>
+                <p data-translation-private>{{ pledge.pledge_text|linebreaksbr }}</p>
                 <h2 class="h5">Impact plan</h2>
-                <p>{{ pledge.impact_plan|linebreaksbr }}</p>
+                <p data-translation-private>{{ pledge.impact_plan|linebreaksbr }}</p>
 
-                {% if pledge.readiness_feedback %}
+                {% if not pledge.readiness_checked_at %}
+                <div class="alert alert-warning" role="status">
+                    Automated readiness screening was unavailable when this pledge was submitted. As the trusted reviewer, assess the action and plan for clarity, feasibility, and possible harm before deciding whether it may proceed. The draft has not passed the readiness check.
+                </div>
+                {% elif pledge.readiness_feedback %}
                 <div class="alert alert-secondary">
                     <strong>Automated readiness feedback:</strong>
-                    {{ pledge.readiness_feedback|linebreaksbr }}
+                    <span data-translation-private>{{ pledge.readiness_feedback|linebreaksbr }}</span>
                     {% if pledge.readiness_concerns %}
                     <p class="mb-1 mt-2"><strong>Possible concerns for human review:</strong></p>
                     <ul class="mb-2">
-                        {% for concern in pledge.readiness_concerns %}<li>{{ concern }}</li>{% endfor %}
+                        {% for concern in pledge.readiness_concerns %}<li data-translation-private>{{ concern }}</li>{% endfor %}
                     </ul>
                     {% endif %}
                     <p class="small mb-0 mt-2">These are preliminary AI flags, not legal or moral conclusions. No official Renais Gin or Emma Watson values rubric is configured.</p>

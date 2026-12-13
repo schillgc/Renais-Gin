@@ -11,9 +11,9 @@
     <div class="col-md-6 mb-4">
         <article class="renais-card card h-100">
             <div class="card-body">
-                <h2 class="h5">{{ circle.name }}</h2>
-                <p class="text-muted mb-2">{{ circle.location }} · {{ circle.member_count }} members</p>
-                <p>{{ circle.description|truncatewords:30 }}</p>
+                <h2 class="h5" data-translation-private>{{ circle.name }}</h2>
+                <p class="text-muted mb-2"><span data-translation-private>{{ circle.location }}</span> · {{ circle.member_count }} members</p>
+                <p data-translation-private>{{ circle.description|truncatewords:30 }}</p>
                 <a class="btn renais-btn-outline" href="{% url 'core:circle_detail' circle.id %}">View circle</a>
             </div>
         </article>

@@ -198,11 +198,20 @@ function initializeHolidayExperience(hero) {
     };
     const regionOptions = Array.from(regionSelect.options);
     const placeholderOption = regionOptions.shift();
+    const countryFlag = (countryCode) => {
+        const code = countryCode === "UK" ? "GB" : countryCode;
+        if (!/^[A-Z]{2}$/.test(code)) return "";
+        return String.fromCodePoint(
+            ...Array.from(code, (letter) => 127397 + letter.charCodeAt(0))
+        );
+    };
     regionOptions.forEach((option) => {
         const localizedName = regionNameOverrides[option.value]
             || regionNames?.of(option.value);
         if (localizedName && localizedName.toUpperCase() !== option.value) {
-            option.textContent = localizedName;
+            option.textContent = `${countryFlag(option.value)} ${localizedName}`;
+        } else {
+            option.textContent = `${countryFlag(option.value)} ${option.textContent}`;
         }
     });
     const regionCollator = new Intl.Collator(undefined, { sensitivity: "base" });

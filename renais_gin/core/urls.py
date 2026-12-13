@@ -12,6 +12,7 @@ urlpatterns = [
     path('register-bottle/', views.register_bottle, name='register_bottle'),
     path('submit-pledge/<str:bottle_id>/', views.submit_pledge, name='submit_pledge'),
     path('ai/pledge-coach/', views.ai_pledge_coach, name='ai_pledge_coach'),
+    path('api/translate-interface/', views.api_translate_interface, name='api_translate_interface'),
     path('validate-pledge/<int:pledge_id>/', views.validate_pledge, name='validate_pledge'),
     path('api/holidays/', views.api_holidays, name='api_holidays'),
     path('api/goodwill/', views.api_goodwill, name='api_goodwill'),

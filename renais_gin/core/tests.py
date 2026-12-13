@@ -687,7 +687,10 @@ class PledgeReviewIntegrityTests(TestCase):
         "core.views.assess_pledge_readiness",
         side_effect=AIServiceError("provider internals must not be shown"),
     )
-    def test_readiness_provider_failure_does_not_save_pledge(self, assess_readiness):
+    def test_readiness_provider_failure_routes_pledge_to_manual_trusted_review(
+        self,
+        assess_readiness,
+    ):
         self.client.force_login(self.author)
         response = self.client.post(
             reverse("core:submit_pledge", args=[self.bottle.bottle_id]),
@@ -698,10 +701,12 @@ class PledgeReviewIntegrityTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(KarmaPledge.objects.filter(user=self.author).exists())
-        self.assertContains(response, "your pledge was not submitted")
-        self.assertNotContains(response, "provider internals")
+        self.assertEqual(response.status_code, 302)
+        pledge = KarmaPledge.objects.get(user=self.author, bottle=self.bottle)
+        self.assertEqual(pledge.status, "needs_trusted_review")
+        self.assertIsNone(pledge.readiness_checked_at)
+        self.assertEqual(pledge.readiness_feedback, "")
+        self.assertRedirects(response, reverse("core:dashboard"))
         assess_readiness.assert_called_once()
 
     def test_trusted_review_permission_is_required_and_pass_advances_to_community(self):

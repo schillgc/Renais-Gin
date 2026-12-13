@@ -17,7 +17,7 @@
                         <label for="{{ form.title.id_for_label }}" class="form-label">Document Title</label>
                         {{ form.title }}
                         {% if form.title.errors %}
-                        <div class="text-danger">{{ form.title.errors }}</div>
+                        <div class="text-danger" data-translation-private>{{ form.title.errors }}</div>
                         {% endif %}
                     </div>
                     
@@ -25,7 +25,7 @@
                         <label for="{{ form.description.id_for_label }}" class="form-label">Description</label>
                         {{ form.description }}
                         {% if form.description.errors %}
-                        <div class="text-danger">{{ form.description.errors }}</div>
+                        <div class="text-danger" data-translation-private>{{ form.description.errors }}</div>
                         {% endif %}
                     </div>
                     
@@ -33,7 +33,7 @@
                         <label for="{{ form.pdf_file.id_for_label }}" class="form-label">PDF File</label>
                         {{ form.pdf_file }}
                         {% if form.pdf_file.errors %}
-                        <div class="text-danger">{{ form.pdf_file.errors }}</div>
+                        <div class="text-danger" data-translation-private>{{ form.pdf_file.errors }}</div>
                         {% endif %}
                         <div class="form-text">Maximum file size: 10MB. Only PDF files are accepted.</div>
                     </div>

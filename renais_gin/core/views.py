@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 from datetime import date, timedelta
@@ -10,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
+from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Exists, OuterRef, Q
@@ -24,6 +26,7 @@ from .ai import (
     AIServiceError,
     assess_pledge_readiness,
     generate_pledge_coaching,
+    translate_interface_strings,
 )
 from .forms import (
     BottleRegistrationForm,
@@ -57,6 +60,7 @@ from .models import (
     UserPDFDocument,
     UserProfile,
 )
+from .locales import LANGUAGE_NAMES
 from .services import (
     HolidayCalendarService,
     MovementMetricsService,
@@ -65,6 +69,80 @@ from .services import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@require_http_methods(["POST"])
+def api_translate_interface(request):
+    """Translate public UI text in bounded batches; user-authored text is excluded client-side."""
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid translation request."}, status=400)
+    language = payload.get("language") if isinstance(payload, dict) else None
+    strings = payload.get("strings") if isinstance(payload, dict) else None
+    if not isinstance(language, str) or language not in LANGUAGE_NAMES or language == "en":
+        return JsonResponse({"error": "Unsupported language."}, status=400)
+    if (
+        not isinstance(strings, list)
+        or not strings
+        or len(strings) > 250
+        or any(
+            not isinstance(item, str) or not item.strip() or len(item) > 2000
+            for item in strings
+        )
+        or sum(map(len, strings)) > 20000
+    ):
+        return JsonResponse({"error": "Translation batch is too large or invalid."}, status=400)
+
+    missing = []
+    translations = {}
+    for source in dict.fromkeys(strings):
+        cache_key = "ui-translation:" + language + ":" + hashlib.sha256(
+            source.encode("utf-8")
+        ).hexdigest()
+        cached = cache.get(cache_key)
+        if isinstance(cached, str):
+            translations[source] = cached
+        else:
+            missing.append(source)
+
+    if missing:
+        remote_addr = request.META.get("REMOTE_ADDR", "unknown")
+        throttle_key = "ui-translation-rate:" + hashlib.sha256(
+            remote_addr.encode("utf-8")
+        ).hexdigest()
+        hourly_key = throttle_key + ":hour"
+        cache.add(hourly_key, 0, timeout=3600)
+        try:
+            request_count = cache.incr(throttle_key)
+        except ValueError:
+            cache.add(throttle_key, 1, timeout=60)
+            request_count = 1
+        try:
+            hourly_count = cache.incr(hourly_key)
+        except ValueError:
+            cache.add(hourly_key, 1, timeout=3600)
+            hourly_count = 1
+        if request_count > 20 or hourly_count > 60:
+            return JsonResponse(
+                {"error": "Please wait before requesting more translations."},
+                status=429,
+            )
+        try:
+            translated = translate_interface_strings(missing, LANGUAGE_NAMES[language])
+        except AIServiceError:
+            logger.info("Interface translation unavailable for %s", language)
+            return JsonResponse(
+                {"error": "Translation is unavailable. Check the configured AI provider."},
+                status=503,
+            )
+        for source, result in zip(missing, translated):
+            cache_key = "ui-translation:" + language + ":" + hashlib.sha256(
+                source.encode("utf-8")
+            ).hexdigest()
+            cache.set(cache_key, result, timeout=60 * 60 * 24 * 30)
+            translations[source] = result
+    return JsonResponse({"translations": translations})
 
 
 def _escape_reportlab_text(value):
@@ -378,11 +456,33 @@ def submit_pledge(request, bottle_id):
                     "Pledge readiness provider request failed (%s).",
                     settings.AI_PROVIDER,
                 )
-                form.add_error(
-                    None,
-                    "Automated readiness review is temporarily unavailable; "
-                    "your pledge was not submitted.",
+                # Keep the readiness gate intact by routing this draft to a
+                # trusted reviewer for both readiness and trust review.
+                pledge = form.save(commit=False)
+                pledge.user = request.user
+                pledge.bottle = bottle
+                pledge.impact_type = PledgeClassificationService.classify_impact_type(
+                    pledge.impact_plan
                 )
+                pledge.status = "needs_trusted_review"
+                pledge.readiness_feedback = ""
+                pledge.readiness_concerns = []
+                pledge.readiness_checked_at = None
+                try:
+                    with transaction.atomic():
+                        pledge.save()
+                except IntegrityError:
+                    messages.error(
+                        request,
+                        "You have already submitted a pledge for this bottle.",
+                    )
+                    return redirect("core:dashboard")
+                messages.success(
+                    request,
+                    "Your pledge was saved and is awaiting manual readiness "
+                    "and trusted review by an authorized reviewer.",
+                )
+                return redirect("core:dashboard")
             else:
                 readiness_feedback = readiness["feedback"]
                 readiness_concerns = readiness["concerns"]

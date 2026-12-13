@@ -12,4 +12,7 @@ redis==8.2.0
 
 # Production WSGI server and PostgreSQL driver
 gunicorn==27.0.1
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
+
+# Development linting
+ruff==0.17.7

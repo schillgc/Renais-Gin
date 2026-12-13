@@ -148,7 +148,7 @@
                     {% for rec in recommendations %}
                     <li class="list-group-item">
                         <small class="text-muted">{{ rec.type|title }}:</small><br>
-                        {{ rec.value }} <span class="badge bg-warning float-end">{{ rec.confidence|floatformat:2 }}</span>
+                        <span data-translation-private>{{ rec.value }}</span> <span class="badge bg-warning float-end">{{ rec.confidence|floatformat:2 }}</span>
                     </li>
                     {% endfor %}
                 </ul>
@@ -173,9 +173,9 @@
                     <img src="{{ bottle.qr_code.url }}" class="card-img-top" alt="Renais Bottle QR Code">
                     {% endif %}
                     <div class="card-body">
-                        <h5 class="card-title">Bottle {{ bottle.bottle_id }}</h5>
+                        <h5 class="card-title">Bottle <span data-translation-private>{{ bottle.bottle_id }}</span></h5>
                         <p class="card-text">
-                            <small class="text-muted">Batch: {{ bottle.batch_id }}</small><br>
+                            <small class="text-muted">Batch: <span data-translation-private>{{ bottle.batch_id }}</span></small><br>
                             <small class="text-muted">Registered: {{ bottle.registration_date|date:"M d, Y" }}</small>
                         </p>
                         {% if bottle.has_pledge %}
@@ -208,9 +208,9 @@
             <div class="col-md-6 mb-4">
                 <article class="renais-card card h-100">
                     <div class="card-body">
-                        <h3 class="h5">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h3>
-                        <p class="text-muted">Submitted by {{ pledge.user.username }} · {{ pledge.timestamp|date:"M d, Y" }}</p>
-                        <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
+                        <h3 class="h5">Pledge for Bottle <span data-translation-private>{{ pledge.bottle.bottle_id }}</span></h3>
+                        <p class="text-muted">Submitted by <span data-translation-private>{{ pledge.user.username }}</span> · {{ pledge.timestamp|date:"M d, Y" }}</p>
+                        <p data-translation-private>{{ pledge.pledge_text|truncatewords:24 }}</p>
                         <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Review pledge</a>
                     </div>
                 </article>
@@ -233,11 +233,11 @@
                 <article class="renais-card card h-100">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start gap-3">
-                            <h3 class="h5">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h3>
+                            <h3 class="h5">Pledge for Bottle <span data-translation-private>{{ pledge.bottle.bottle_id }}</span></h3>
                             <span class="badge bg-warning text-dark">{{ pledge.get_status_display }}</span>
                         </div>
-                        <p class="text-muted">Submitted by {{ pledge.user.username }} · {{ pledge.timestamp|date:"M d, Y" }}</p>
-                        <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
+                        <p class="text-muted">Submitted by <span data-translation-private>{{ pledge.user.username }}</span> · {{ pledge.timestamp|date:"M d, Y" }}</p>
+                        <p data-translation-private>{{ pledge.pledge_text|truncatewords:24 }}</p>
                         <p class="small text-muted">Focus: {{ pledge.get_impact_type_display }}</p>
                         <p class="small text-muted">Community support: {{ pledge.community_support_count }}</p>
                         <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Review pledge</a>
@@ -262,9 +262,9 @@
             <div class="col-md-6 mb-4">
                 <article class="renais-card card h-100">
                     <div class="card-body">
-                        <h3 class="h5">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h3>
-                        <p class="text-muted">Submitted by {{ pledge.user.username }}</p>
-                        <p>{{ pledge.pledge_text|truncatewords:24 }}</p>
+                        <h3 class="h5">Pledge for Bottle <span data-translation-private>{{ pledge.bottle.bottle_id }}</span></h3>
+                        <p class="text-muted">Submitted by <span data-translation-private>{{ pledge.user.username }}</span></p>
+                        <p data-translation-private>{{ pledge.pledge_text|truncatewords:24 }}</p>
                         <p class="small text-muted">Community support: {{ pledge.community_support_count }}</p>
                         <a class="btn renais-btn-outline" href="{% url 'core:validate_pledge' pledge.id %}">Add support</a>
                     </div>
@@ -287,12 +287,12 @@
                 <div class="renais-card card h-100">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start">
-                            <h5 class="card-title">Pledge for Bottle {{ pledge.bottle.bottle_id }}</h5>
+                            <h5 class="card-title">Pledge for Bottle <span data-translation-private>{{ pledge.bottle.bottle_id }}</span></h5>
                             <span class="badge bg-{% if pledge.status == 'approved' %}success{% elif pledge.status == 'rejected' %}danger{% else %}warning text-dark{% endif %}">
                                 {{ pledge.get_status_display }}
                             </span>
                         </div>
-                        <p class="card-text">{{ pledge.pledge_text|truncatewords:30 }}</p>
+                        <p class="card-text" data-translation-private>{{ pledge.pledge_text|truncatewords:30 }}</p>
                         <p class="card-text">
                             <small class="text-muted">Impact: {{ pledge.impact_type|title }}</small><br>
                             <small class="text-muted">Submitted: {{ pledge.timestamp|date:"M d, Y" }}</small>
@@ -302,7 +302,11 @@
                             <small>Eligible for rebate processing after all three initial gates. Community support: {{ pledge.community_support_count }}. No rebate amount or payment integration is configured.</small>
                         </div>
                         {% elif pledge.status == 'needs_trusted_review' %}
+                        {% if pledge.readiness_checked_at %}
                         <p class="small text-muted">Automated readiness passed; awaiting trusted review.</p>
+                        {% else %}
+                        <p class="small text-muted">Awaiting manual readiness and trusted review.</p>
+                        {% endif %}
                         {% elif pledge.status == 'needs_review' %}
                         <p class="small text-muted">Trusted review passed; awaiting community approval.</p>
                         {% endif %}
@@ -336,9 +340,9 @@
                     <img src="{{ bottle.qr_code.url }}" class="card-img-top" alt="Renais Bottle QR Code">
                     {% endif %}
                     <div class="card-body">
-                        <h5 class="card-title">Bottle {{ bottle.bottle_id }}</h5>
+                        <h5 class="card-title">Bottle <span data-translation-private>{{ bottle.bottle_id }}</span></h5>
                         <p class="card-text">
-                            <small class="text-muted">Batch: {{ bottle.batch_id }}</small><br>
+                            <small class="text-muted">Batch: <span data-translation-private>{{ bottle.batch_id }}</span></small><br>
                             <small class="text-muted">Registered: {{ bottle.registration_date|date:"M d, Y" }}</small>
                         </p>
                         <a href="{% url 'core:submit_pledge' bottle.bottle_id %}" class="btn renais-btn-primary">Complete Pledge</a>
