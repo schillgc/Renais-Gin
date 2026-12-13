@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block title %}Gin Guide & Tasting Log | Renais{% endblock %}
+{% block content %}
+<section class="gin-guide-hero" aria-labelledby="gin-guide-title">
+    <p class="gin-guide-eyebrow">The Renais Gin Guide</p>
+    <h1 id="gin-guide-title">Find your kind of gin.</h1>
+    <p>Explore the botanicals, styles and serves behind a bottle. Save what you own, log what you taste, and let your own palate—not the label—lead the way.</p>
+    <div class="gin-guide-actions">
+        <a class="btn renais-btn-primary" href="#gin-catalog">Explore the guide</a>
+        {% if is_logged_in %}<a class="btn btn-outline-secondary" href="?shelf=1#gin-catalog">My shelf</a>{% else %}<a class="btn btn-outline-secondary" href="{% url 'login' %}?next={% url 'core:gin_discovery' %}">Sign in to save bottles</a>{% endif %}
+    </div>
+</section>
+
+<section class="gin-guide-intro" aria-label="About the flavor guide">
+    <div>
+        <span class="gin-guide-number">01</span>
+        <h2>Start with flavor</h2>
+        <p>Filter by the notes you enjoy, then compare each producer’s published botanicals and style.</p>
+    </div>
+    <div>
+        <span class="gin-guide-number">02</span>
+        <h2>Find a good serve</h2>
+        <p>Use tonic, garnish and cocktail ideas as starting points. Every pairing is a suggestion, not a rule.</p>
+    </div>
+    <div>
+        <span class="gin-guide-number">03</span>
+        <h2>Keep your own log</h2>
+        <p>Your tasting notes stay private. Only ratings you explicitly share contribute to the community average.</p>
+    </div>
+</section>
+
+<section class="gin-availability" data-gin-market aria-labelledby="gin-market-title">
+    <div>
+        <p class="gin-guide-eyebrow">Before you order</p>
+        <h2 id="gin-market-title">Check availability where you live.</h2>
+        <p data-gin-market-note>Choose a market for practical shipping guidance. We do not track live store inventory.</p>
+    </div>
+    <div class="gin-market-picker">
+        <label for="gin-market">Shopping market</label>
+        <select class="form-select" id="gin-market" data-gin-market-select>
+            <option value="US">United States</option>
+            <option value="UK">United Kingdom</option>
+            <option value="EU">European Union</option>
+            <option value="other">Other / not listed</option>
+        </select>
+        <p class="gin-market-note" data-gin-market-detail aria-live="polite"></p>
+    </div>
+</section>
+
+<section class="gin-catalog-section" id="gin-catalog" aria-labelledby="gin-catalog-title">
+    <div class="gin-catalog-heading">
+        <div>
+            <p class="gin-guide-eyebrow">A considered starting collection</p>
+            <h2 id="gin-catalog-title">Browse the bottles</h2>
+            <p class="text-muted">Producer-sourced details, clearly labeled. Flavor-map scores are our reading of published tasting notes, not laboratory measurements.</p>
+        </div>
+        {% if shelf_only %}<a href="{% url 'core:gin_discovery' %}#gin-catalog" class="gin-text-link">Browse all bottles</a>{% endif %}
+    </div>
+
+    <form method="get" action="{% url 'core:gin_discovery' %}#gin-catalog" class="gin-filter-panel">
+        {% if shelf_only %}<input type="hidden" name="shelf" value="1">{% endif %}
+        <div class="gin-filter-search">
+            <label for="gin-search">Search bottles, botanicals or origins</label>
+            <input class="form-control" type="search" id="gin-search" name="q" value="{{ query }}" placeholder="Try juniper, grape or London…">
+        </div>
+        <div>
+            <label for="gin-flavor">Flavor note</label>
+            <select class="form-select" id="gin-flavor" name="flavor">
+                <option value="">Any flavor</option>
+                {% for key, label in flavors %}<option value="{{ key }}"{% if selected_flavor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="gin-style">Style</label>
+            <select class="form-select" id="gin-style" name="style">
+                <option value="">Any style</option>
+                {% for option in styles %}<option value="{{ option }}"{% if selected_style == option %} selected{% endif %}>{{ option }}</option>{% endfor %}
+            </select>
+        </div>
+        <button class="btn renais-btn-primary" type="submit">Find bottles</button>
+        {% if query or selected_flavor or selected_style %}<a class="gin-text-link" href="{% if shelf_only %}?shelf=1{% else %}{% url 'core:gin_discovery' %}{% endif %}#gin-catalog">Clear filters</a>{% endif %}
+    </form>
+
+    <div class="gin-flight-builder" data-gin-flight>
+        <div>
+            <p class="gin-guide-eyebrow">A quick home-bar builder</p>
+            <h3>Build a three-bottle flight</h3>
+            <p class="text-muted mb-0">Choose up to three different styles to compare side by side.</p>
+        </div>
+        <div class="gin-flight-result" data-gin-flight-result aria-live="polite">Choose up to three bottles below.</div>
+    </div>
+
+    {% if shelf_only and not is_logged_in %}
+        <div class="gin-empty-state"><h3>Your shelf is private</h3><p>Sign in to save bottles and keep a personal tasting log.</p><a class="btn renais-btn-primary" href="{% url 'login' %}?next=/gin-guide/%3Fshelf%3D1">Sign in</a></div>
+    {% elif not gins %}
+    <div class="gin-empty-state">
+        {% if shelf_only %}<h3>Your shelf is waiting</h3><p>Save a bottle from the guide and it will appear here.</p><a class="btn renais-btn-primary" href="{% url 'core:gin_discovery' %}#gin-catalog">Browse bottles</a>
+        {% else %}<h3>No bottles match those filters</h3><p>Try another flavor, style or search term.</p><a class="gin-text-link" href="{% url 'core:gin_discovery' %}#gin-catalog">Clear filters</a>{% endif %}
+    </div>
+    {% else %}
+    <div class="gin-card-grid">
+        {% for gin in gins %}
+        <article class="gin-card" id="{{ gin.slug }}">
+            <div class="gin-card-topline"><span>{{ gin.origin }}</span><span>{{ gin.abv }}</span></div>
+            <div class="gin-bottle-mark" aria-hidden="true"><span>G</span><i></i></div>
+            <p class="gin-card-maker">{{ gin.maker }}</p>
+            <h3>{{ gin.name }}</h3>
+            <p class="gin-card-style">{{ gin.style }}</p>
+            <p class="gin-card-notes">{{ gin.notes }}</p>
+
+            <div class="gin-community-rating">
+                {% if gin.community_ready %}
+                <strong>{{ gin.community_average|floatformat:1 }} <span aria-hidden="true">/ 5</span></strong>
+                <span>{{ gin.community_count }} opted-in community rating{{ gin.community_count|pluralize }}</span>
+                {% elif gin.community_count %}<strong>Early sample</strong><span>{{ gin.community_count }} shared rating{{ gin.community_count|pluralize }}; score appears after 3.</span>
+                {% else %}<strong>Not rated yet</strong><span>Be the first to share a rating.</span>{% endif %}
+            </div>
+
+            <div class="gin-flavor-map" aria-label="Editorial flavor map">
+                <p class="gin-section-label">Flavor map <span>editorial interpretation</span></p>
+                {% for row in gin.flavor_rows %}
+                <div class="gin-flavor-row">
+                    <span>{{ row.label }}</span>
+                    <span class="gin-flavor-track" role="img" aria-label="{{ row.label }} {{ row.score }} out of 5"><i style="width: {{ row.percent }}%"></i></span>
+                    <b>{{ row.score }}</b>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="gin-pairing-strip">
+                <div><span>Tonic</span><strong>{{ gin.pairing.tonic }}</strong></div>
+                <div><span>Garnish</span><strong>{{ gin.pairing.garnish }}</strong></div>
+                <div><span>Try it in</span><strong>{{ gin.pairing.serve }}</strong></div>
+            </div>
+
+            <details class="gin-details">
+                <summary>Botanicals, base & source</summary>
+                <dl>
+                    <dt>Base spirit</dt><dd>{{ gin.base }}</dd>
+                    <dt>Published botanicals</dt><dd>{{ gin.botanicals }}</dd>
+                    <dt>Producer tasting notes</dt><dd>{{ gin.notes }}</dd>
+                </dl>
+                <a href="{{ gin.source }}" class="gin-text-link" target="_blank" rel="noopener noreferrer">{{ gin.source_label }} ↗</a>
+                {% if gin.base_source %}<br><a href="{{ gin.base_source }}" class="gin-text-link" target="_blank" rel="noopener noreferrer">Producer process / base-spirit details ↗</a>{% endif %}
+                {% if gin.extra_source %}<br><a href="{{ gin.extra_source }}" class="gin-text-link" target="_blank" rel="noopener noreferrer">{{ gin.extra_source_label }} ↗</a>{% endif %}
+            </details>
+
+            {% if is_logged_in %}
+            <form method="post" action="{% url 'core:gin_shelf_update' gin.slug %}" class="gin-shelf-form">
+                {% csrf_token %}
+                <label class="form-check-label"><input class="form-check-input" type="checkbox" name="is_owned"{% if gin.saved %} checked{% endif %}> In my cabinet</label>
+                {% if gin.saved %}<button class="btn btn-outline-secondary btn-sm" type="submit">Update shelf</button><button class="btn btn-link btn-sm" type="submit" name="action" value="remove">Remove</button>
+                {% else %}<button class="btn btn-outline-secondary btn-sm" type="submit">Save to my shelf</button>{% endif %}
+            </form>
+            <details class="gin-log-details">
+                <summary>Log a tasting</summary>
+                <form method="post" action="{% url 'core:gin_tasting_create' gin.slug %}" class="gin-log-form">
+                    {% csrf_token %}
+                    {{ gin.tasting_form.non_field_errors }}
+                    {% if gin.tasting_form.errors %}<p class="gin-form-errors" role="alert">Please check the highlighted tasting fields.</p>{% endif %}
+                    <div class="gin-form-field"><label for="{{ gin.tasting_form.rating.id_for_label }}">{{ gin.tasting_form.rating.label }}</label>{{ gin.tasting_form.rating }}{{ gin.tasting_form.rating.errors }}</div>
+                    <div class="gin-form-field"><label for="{{ gin.tasting_form.tasting_notes.id_for_label }}">{{ gin.tasting_form.tasting_notes.label }}</label>{{ gin.tasting_form.tasting_notes }}{{ gin.tasting_form.tasting_notes.errors }}</div>
+                    <div class="gin-log-pairings">
+                        <div class="gin-form-field"><label for="{{ gin.tasting_form.tonic.id_for_label }}">Tonic / mixer</label>{{ gin.tasting_form.tonic }}{{ gin.tasting_form.tonic.errors }}</div>
+                        <div class="gin-form-field"><label for="{{ gin.tasting_form.garnish.id_for_label }}">Garnish</label>{{ gin.tasting_form.garnish }}{{ gin.tasting_form.garnish.errors }}</div>
+                        <div class="gin-form-field"><label for="{{ gin.tasting_form.favorite_serve.id_for_label }}">Favorite serve</label>{{ gin.tasting_form.favorite_serve }}{{ gin.tasting_form.favorite_serve.errors }}</div>
+                        <div class="gin-form-field"><label for="{{ gin.tasting_form.tasted_on.id_for_label }}">Tasted on</label>{{ gin.tasting_form.tasted_on }}{{ gin.tasting_form.tasted_on.errors }}</div>
+                    </div>
+                    <div class="form-check gin-share-check">{{ gin.tasting_form.share_rating }}<label class="form-check-label" for="{{ gin.tasting_form.share_rating.id_for_label }}">{{ gin.tasting_form.share_rating.label }}</label><small>{{ gin.tasting_form.share_rating.help_text }}</small></div>
+                    <button class="btn renais-btn-primary" type="submit">Save tasting privately</button>
+                </form>
+            </details>
+            {% else %}
+            <a class="btn btn-outline-secondary gin-login-link" href="{% url 'login' %}?next={% url 'core:gin_discovery' %}#{{ gin.slug }}">Sign in to save or log this bottle</a>
+            {% endif %}
+
+            {% if gin.my_logs %}
+            <details class="gin-private-log">
+                <summary>Your private tastings ({{ gin.my_logs|length }})</summary>
+                {% for log in gin.my_logs %}<div class="gin-private-entry"><strong>{{ log.tasted_on|date:"M j, Y" }}{% if log.rating_label %} · {{ log.rating_label }}{% endif %}</strong>{% if log.favorite_serve %}<span>{{ log.favorite_serve }}</span>{% endif %}{% if log.tasting_notes %}<p>{{ log.tasting_notes }}</p>{% endif %}<form method="post" action="{% url 'core:gin_tasting_delete' log.id %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Delete this entry</button></form></div>{% endfor %}
+            </details>
+            {% endif %}
+
+            <label class="gin-flight-choice"><input type="checkbox" data-gin-flight-choice value="{{ gin.name }}" data-style="{{ gin.style_filter }}"><span>Add to my flight</span></label>
+        </article>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+<section class="gin-guide-footnote">
+    <h2>Good bottles, clear expectations.</h2>
+    <p>Community averages show their rating count, include only scores people chose to share, and appear after three ratings to avoid treating one person's palate as consensus. Our flavor maps summarize producer-published tasting language; they are not expert blind reviews. Personal notes remain private.</p>
+    <p>Product details and ABV can vary by market and change over time. Producer links are for reference only; we do not report live inventory or promise local shipping. Alcohol laws and purchase-age rules vary by location.</p>
+    <p class="mb-0">For adults of legal drinking age only. Enjoy responsibly.</p>
+</section>
+{% endblock %}

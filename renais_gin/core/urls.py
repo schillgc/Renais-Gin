@@ -1,11 +1,14 @@
 from django.urls import path
-
 from . import views
 
 app_name = 'core'
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
+    path('gin-guide/', views.gin_discovery, name='gin_discovery'),
+    path('gin-guide/<slug:slug>/shelf/', views.gin_shelf_update, name='gin_shelf_update'),
+    path('gin-guide/<slug:slug>/tastings/', views.gin_tasting_create, name='gin_tasting_create'),
+    path('gin-guide/tastings/<int:tasting_id>/delete/', views.gin_tasting_delete, name='gin_tasting_delete'),
     path('register-bottle/', views.register_bottle, name='register_bottle'),
     path('submit-pledge/<str:bottle_id>/', views.submit_pledge, name='submit_pledge'),
     path('ai/pledge-coach/', views.ai_pledge_coach, name='ai_pledge_coach'),

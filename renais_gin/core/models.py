@@ -1,6 +1,7 @@
 import hashlib
 import json
 from io import BytesIO
+from decimal import Decimal
 from pathlib import PurePosixPath
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ import qrcode
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 
 
@@ -65,6 +67,55 @@ class Bottle(models.Model):
 
     def __str__(self):
         return f"Bottle {self.bottle_id}"
+
+
+class GinShelfItem(models.Model):
+    """A private bottle shelf entry pointing to a curated catalog slug."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="gin_shelf")
+    gin_slug = models.SlugField(max_length=80)
+    is_owned = models.BooleanField(default=False)
+    saved_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("gin_slug",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "gin_slug"),
+                name="unique_user_gin_shelf_item",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username}'s gin shelf: {self.gin_slug}"
+
+
+class GinTastingLog(models.Model):
+    """A user's private tasting entry; only opted-in scores are aggregated."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="gin_tastings")
+    gin_slug = models.SlugField(max_length=80)
+    rating = models.DecimalField(
+        max_digits=2,
+        decimal_places=1,
+        blank=True,
+        null=True,
+        validators=(MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("5"))),
+    )
+    tasting_notes = models.CharField(max_length=1000, blank=True)
+    tonic = models.CharField(max_length=100, blank=True)
+    garnish = models.CharField(max_length=100, blank=True)
+    favorite_serve = models.CharField(max_length=120, blank=True)
+    tasted_on = models.DateField(default=timezone.localdate)
+    share_rating = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-tasted_on", "-created_at")
+        indexes = [models.Index(fields=("gin_slug", "share_rating"), name="gin_tasting_share_idx")]
+
+    def __str__(self):
+        return f"{self.user.username}'s tasting of {self.gin_slug}"
 
 
 class KarmaPledge(models.Model):
