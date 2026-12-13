@@ -445,7 +445,8 @@ function initializeGoodwillFeed(feed) {
                         link.rel = "noopener noreferrer";
                         link.textContent = story.title;
                         const source = document.createElement("span");
-                        source.textContent = typeof story.source === "string" ? story.source : "News source";
+                        const locality = story.is_local === true ? " · USA" : "";
+                        source.textContent = `${typeof story.source === "string" ? story.source : "News source"}${locality}`;
                         item.append(link, source);
                         list.append(item);
                         storyCount += 1;
@@ -454,12 +455,12 @@ function initializeGoodwillFeed(feed) {
                 }
                 container.append(card);
             });
-            if (!container.childElementCount) {
-                container.textContent = "No recent headlines are available right now. Please check back soon.";
+            if (data.feed_available !== true) {
+                container.textContent = "The news source is temporarily unavailable. Your reflection prompts are still ready; check back shortly for headlines.";
             } else if (!storyCount) {
                 const empty = document.createElement("p");
                 empty.className = "goodwill-feed__empty";
-                empty.textContent = "No matching headlines are available right now. The reflection prompts are here whenever you need them.";
+                empty.textContent = "No recent headlines fit these reflection themes yet. The prompts are here whenever you need them.";
                 container.append(empty);
             }
             const updatedAt = Date.parse(data.updated_at || "");

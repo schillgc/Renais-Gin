@@ -662,7 +662,16 @@ def api_goodwill(request):
     country_code = request.GET.get("country", "").strip().upper()
     if country_code and country_code not in HolidayCalendarService.supported_regions():
         return JsonResponse({"error": "Select a supported country or region."}, status=400)
-    return JsonResponse(get_goodwill_digest(country_code))
+    focus = (
+        KarmaPledge.objects.filter(user=request.user)
+        .values("impact_type")
+        .annotate(pledge_count=Count("pk"))
+        .order_by("-pledge_count", "impact_type")
+        .values_list("impact_type", flat=True)
+        .first()
+        or ""
+    )
+    return JsonResponse(get_goodwill_digest(country_code, focus))
 
 
 @login_required
