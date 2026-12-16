@@ -1,6 +1,6 @@
 # Django application and media generation
 Django==6.1.4
-holidays==0.109
+holidays==0.110
 pycountry==26.2.16
 Pillow==13.0.0
 qrcode==8.2
