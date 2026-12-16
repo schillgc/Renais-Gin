@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Alexa link - Renais Gin{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-8 col-lg-7">
+<div class="renais-card card">
+<div class="card-header"><h1 class="h3 mb-0">Alexa account link</h1></div>
+<div class="card-body">
+{% if alexa_link_active %}
+<p class="text-success fw-semibold">Alexa is linked to this Renais Gin account.</p>
+<p>Your Alexa skill can use its OAuth access token to identify this account. Disconnecting revokes all active tokens for this account.</p>
+<form method="post" onsubmit="return confirm('Disconnect Alexa from this Renais Gin account?');">
+{% csrf_token %}<input type="hidden" name="action" value="disconnect">
+<button class="btn btn-outline-danger" type="submit">Disconnect Alexa</button>
+</form>
+{% else %}
+<p>Alexa is not currently linked to this Renais Gin account.</p>
+<p>Open the Renais Gin skill in the Alexa app, choose <strong>Link Account</strong>, and sign in with this Renais Gin username and password. Review the consent screen before approving the connection.</p>
+{% if not alexa_link_configured %}<div class="alert alert-warning mb-0">Alexa account linking has not been enabled by the site operator yet.</div>{% endif %}
+{% endif %}
+<p class="mt-4 mb-0"><a href="{% url 'core:dashboard' %}">Return to dashboard</a></p>
+</div></div></div></div>
+{% endblock %}

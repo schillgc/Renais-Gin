@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Connect Alexa - Renais Gin{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-7 col-lg-6">
+<div class="renais-card card">
+<div class="card-header"><h1 class="h3 mb-0 text-center">Connect your Renais Gin account to Alexa</h1></div>
+<div class="card-body">
+<p>The Alexa skill is requesting permission to access your Renais Gin account.</p>
+<p>Approve only if you started this request from the Alexa app and recognize the Renais Gin skill. This link associates the skill with the account currently signed in as <strong>{{ request.user.username }}</strong>.</p>
+{% if requested_scope %}<p class="small text-muted">Requested permissions: {{ requested_scope }}</p>{% endif %}
+<p>You can disconnect Alexa at any time from the Alexa link page in your account.</p>
+<form method="post">{% csrf_token %}
+<div class="d-grid gap-2">
+<button class="btn renais-btn-primary" type="submit" name="decision" value="approve">Approve Alexa access</button>
+<button class="btn btn-outline-secondary" type="submit" name="decision" value="deny">Cancel</button>
+</div></form>
+</div></div></div></div>
+{% endblock %}

@@ -364,3 +364,50 @@ class GeneratedReport(models.Model):
 
     def __str__(self):
         return f"{self.get_report_type_display()} - {self.title}"
+
+
+class AlexaAuthorizationCode(models.Model):
+    """Short-lived, single-use authorization code issued to the Alexa service."""
+
+    code_hash = models.CharField(max_length=64, unique=True)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="alexa_authorization_codes"
+    )
+    client_id = models.CharField(max_length=100)
+    redirect_uri = models.URLField(max_length=2048)
+    code_challenge = models.CharField(max_length=128)
+    code_challenge_method = models.CharField(max_length=10, default="S256")
+    scope = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "expires_at"], name="alexa_code_user_exp_idx"),
+            models.Index(fields=["expires_at"], name="alexa_code_exp_idx"),
+        ]
+
+
+class AlexaToken(models.Model):
+    """Hashed access and refresh tokens for an individual user's Alexa link."""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="alexa_tokens"
+    )
+    client_id = models.CharField(max_length=100)
+    access_token_hash = models.CharField(max_length=64, unique=True)
+    refresh_token_hash = models.CharField(max_length=64, unique=True)
+    scope = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    access_expires_at = models.DateTimeField()
+    refresh_expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "revoked_at"], name="alexa_token_user_rev_idx"),
+            models.Index(fields=["access_expires_at"], name="alexa_token_access_exp_idx"),
+            models.Index(fields=["refresh_expires_at"], name="alexa_token_refresh_exp_idx"),
+        ]
