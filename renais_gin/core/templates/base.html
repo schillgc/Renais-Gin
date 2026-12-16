@@ -49,6 +49,9 @@
                         <a class="nav-link" href="{% url 'core:circle_list' %}">Circles</a>
                     </li>
                     {% if user.is_authenticated %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'core:alexa_account' %}">Alexa link</a>
+                    </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle"
                            href="#"

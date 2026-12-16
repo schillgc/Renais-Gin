@@ -224,6 +224,48 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
+
+# Alexa skill account linking (OAuth 2.0 authorization-code grant).
+# Keep credentials in the deployment secret manager, not in source control.
+ALEXA_OAUTH_CLIENT_ID = os.environ.get("ALEXA_OAUTH_CLIENT_ID", "").strip()
+ALEXA_OAUTH_CLIENT_SECRET = os.environ.get("ALEXA_OAUTH_CLIENT_SECRET", "")
+ALEXA_OAUTH_REDIRECT_URIS = tuple(
+    value.strip() for value in os.environ.get("ALEXA_OAUTH_REDIRECT_URIS", "").split(",")
+    if value.strip()
+)
+ALEXA_OAUTH_REQUIRE_PKCE = env_bool("ALEXA_OAUTH_REQUIRE_PKCE", True)
+ALEXA_OAUTH_ALLOWED_SCOPES = frozenset(
+    value.strip()
+    for value in os.environ.get("ALEXA_OAUTH_ALLOWED_SCOPES", "").replace(",", " ").split()
+    if value.strip()
+)
+ALEXA_OAUTH_ACCESS_TOKEN_LIFETIME_SECONDS = 3600
+ALEXA_OAUTH_REFRESH_TOKEN_LIFETIME_DAYS = 365
+
+_alexa_oauth_values = (
+    ALEXA_OAUTH_CLIENT_ID,
+    ALEXA_OAUTH_CLIENT_SECRET,
+    ALEXA_OAUTH_REDIRECT_URIS,
+)
+if any(_alexa_oauth_values) and not all(_alexa_oauth_values):
+    raise ImproperlyConfigured(
+        "Alexa account linking requires ALEXA_OAUTH_CLIENT_ID, "
+        "ALEXA_OAUTH_CLIENT_SECRET, and ALEXA_OAUTH_REDIRECT_URIS together."
+    )
+for _alexa_redirect_uri in ALEXA_OAUTH_REDIRECT_URIS:
+    _alexa_redirect = urlsplit(_alexa_redirect_uri)
+    if (
+        _alexa_redirect.scheme != "https"
+        or not _alexa_redirect.hostname
+        or _alexa_redirect.username
+        or _alexa_redirect.password
+        or _alexa_redirect.fragment
+    ):
+        raise ImproperlyConfigured(
+            "Every ALEXA_OAUTH_REDIRECT_URIS entry must be an exact HTTPS URL "
+            "without user information or a fragment."
+        )
+
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = 'core:dashboard'
 LOGOUT_REDIRECT_URL = 'login'

@@ -1,9 +1,14 @@
 from django.urls import path
 from . import views
+from . import alexa_oauth
 
 app_name = 'core'
 
 urlpatterns = [
+    path('alexa/account/', alexa_oauth.alexa_account, name='alexa_account'),
+    path('alexa/oauth/authorize/', alexa_oauth.alexa_authorize, name='alexa_oauth_authorize'),
+    path('alexa/oauth/token/', alexa_oauth.alexa_token, name='alexa_oauth_token'),
+
     path('', views.dashboard, name='dashboard'),
     path('gin-guide/', views.gin_discovery, name='gin_discovery'),
     path('gin-guide/<slug:slug>/shelf/', views.gin_shelf_update, name='gin_shelf_update'),
