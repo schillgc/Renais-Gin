@@ -718,6 +718,7 @@ class PledgeReviewIntegrityTests(TestCase):
             impact_plan="A plan with a clear timeline and outcome",
             status="needs_trusted_review",
             readiness_feedback="Clear enough for trusted review.",
+            readiness_checked_at=timezone.now(),
             readiness_concerns=["Confirm that the volunteer site has permission."],
         )
         url = reverse("core:validate_pledge", args=[pledge.pk])
