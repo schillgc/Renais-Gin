@@ -76,8 +76,7 @@ class AlexaOAuthTests(TestCase):
     def test_redirect_uri_must_be_exactly_allowlisted(self):
         query = {**self.query, "redirect_uri": "https://attacker.example/steal"}
         response = self.client.get(self.authorize_url, query)
-        self.assertEqual(response.status_code, 400)
-        self.assertNotIn("attacker.example", response.url)
+        self.assertNotContains(response, "attacker.example", status_code=400)
 
     def test_pkce_is_required(self):
         query = {
