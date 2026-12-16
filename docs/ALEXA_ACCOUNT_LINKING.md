@@ -44,22 +44,21 @@ Users can inspect or revoke the connection at Alexa link in the authenticated Re
 
 ## Skill-side token lookup
 
-A skill handler running in this Django service can resolve an incoming Bearer token with the helper below:
+Alexa supplies the linked-service token in the skill request JSON at `context.System.user.accessToken`, not in the HTTP Authorization header. A skill handler running in this Django service can resolve that token with the helper below:
 
 ~~~python
 from core.alexa_oauth import get_user_for_alexa_access_token
 
-def handle_alexa_request(request):
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    user = (
-        get_user_for_alexa_access_token(token)
-        if scheme.lower() == "bearer" and token
-        else None
-    )
+def handle_alexa_request(request_envelope):
+    context = request_envelope.get("context") or {}
+    system = context.get("System") or {}
+    alexa_user = system.get("user") or {}
+    access_token = alexa_user.get("accessToken")
+    user = get_user_for_alexa_access_token(access_token)
     if user is None:
         # Reject the request or return an Alexa account-link card.
         ...
-    # The returned user is the Renais Gin account linked by Alexa.
+    # The returned user is the Renais Gin account linked by this Alexa user.
     ...
 ~~~
 
