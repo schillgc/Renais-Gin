@@ -1,6 +1,6 @@
 from django.urls import path
-from . import views
-from . import alexa_oauth
+
+from . import alexa_oauth, views
 
 app_name = 'core'
 
