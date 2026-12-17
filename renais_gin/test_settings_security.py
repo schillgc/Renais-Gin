@@ -421,6 +421,28 @@ class SettingsSecurityContractTests(TestCase):
         self.assertEqual(hardened.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
 
 
+    def test_production_static_files_use_whitenoise_after_security_middleware(self):
+        settings = self.load_settings({
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "app.example.test",
+        })
+        security_index = settings.MIDDLEWARE.index(
+            "django.middleware.security.SecurityMiddleware"
+        )
+        whitenoise_index = settings.MIDDLEWARE.index(
+            "whitenoise.middleware.WhiteNoiseMiddleware"
+        )
+        common_index = settings.MIDDLEWARE.index(
+            "django.middleware.common.CommonMiddleware"
+        )
+        self.assertLess(security_index, whitenoise_index)
+        self.assertLess(whitenoise_index, common_index)
+        self.assertEqual(
+            settings.STORAGES["staticfiles"]["BACKEND"],
+            "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        )
+
+
 if __name__ == "__main__":
     import unittest
 

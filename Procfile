@@ -1,1 +1,1 @@
-web: cd renais_gin && gunicorn renais_gin.wsgi:application --log-file -
+web: sh scripts/start-web.sh

@@ -12,6 +12,7 @@ redis==8.2.0
 
 # Production WSGI server and PostgreSQL driver
 gunicorn==27.0.1
+whitenoise==6.12.0
 psycopg[binary]==3.3.10
 
 # Development linting

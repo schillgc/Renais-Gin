@@ -95,6 +95,7 @@ jobs:
           import psycopg
           import qrcode
           import redis
+          import whitenoise
           import reportlab
           from psycopg import pq
 
@@ -104,6 +105,7 @@ jobs:
           print("Pillow:", PIL.__version__)
           print("Psycopg:", psycopg.__version__)
           print("Psycopg implementation:", pq.__impl__)
+          print("WhiteNoise:", whitenoise.__version__ if hasattr(whitenoise, "__version__") else "imported")
           print("ReportLab:", reportlab.Version)
           PY
 
@@ -124,6 +126,20 @@ jobs:
           DJANGO_CSRF_COOKIE_SECURE: "true"
           DJANGO_HSTS_SECONDS: "31536000"
         run: python manage.py check --deploy --fail-level ERROR
+
+      - name: Verify production WhiteNoise static manifest generation
+        working-directory: renais_gin
+        env:
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: renais-ci.example.test
+          DJANGO_DB_ENGINE: postgresql
+          DJANGO_DB_NAME: renais-ci-check
+          DJANGO_DB_USER: renais-ci-check
+          DJANGO_DB_PASSWORD: ci-only-not-a-real-password
+          DJANGO_DB_HOST: db.example.test
+          DJANGO_DB_PORT: "5432"
+          DJANGO_DB_SSLMODE: verify-full
+        run: python manage.py collectstatic --noinput --clear
 
       - name: Compile and check Django project
         working-directory: renais_gin
