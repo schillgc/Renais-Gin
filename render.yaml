@@ -1,0 +1,44 @@
+# Render Blueprint for the Renais-Gin Django backend.
+# GitHub Pages remains the static demo; this service is the separate Django runtime.
+services:
+  - type: web
+    name: renais-gin-alexa-oauth
+    runtime: python
+    plan: free
+    region: ohio
+    branch: master
+    buildCommand: pip install -r requirements.txt
+    startCommand: sh scripts/start-web.sh
+    healthCheckPath: /accounts/login/
+    autoDeployTrigger: commit
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: renais-gin-alexa-oauth.onrender.com
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: https://renais-gin-alexa-oauth.onrender.com
+      - key: DJANGO_TRUST_PROXY
+        value: "true"
+      - key: DJANGO_DB_ENGINE
+        value: postgresql
+      - key: DJANGO_DB_NAME
+        sync: false
+      - key: DJANGO_DB_USER
+        sync: false
+      - key: DJANGO_DB_PASSWORD
+        sync: false
+      - key: DJANGO_DB_HOST
+        sync: false
+      - key: DJANGO_DB_PORT
+        value: "5432"
+      - key: DJANGO_DB_SSLMODE
+        value: verify-full
+      - key: DJANGO_DB_CONN_MAX_AGE
+        value: "60"
+      - key: ALEXA_OAUTH_CLIENT_ID
+        value: renais-gin-alexa-prod
+      - key: ALEXA_OAUTH_REQUIRE_PKCE
+        value: "true"
