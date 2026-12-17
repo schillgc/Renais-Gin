@@ -1,5 +1,5 @@
 #!/bin/sh
-# Koyeb/Procfile startup: collect static assets, apply DB migrations, then serve Django.
+# Render/Procfile startup: collect static assets, apply DB migrations, then serve Django.
 set -eu
 
 REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
