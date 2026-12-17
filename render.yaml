@@ -15,7 +15,7 @@ services:
       - key: DJANGO_DEBUG
         value: "false"
       - key: DJANGO_SECRET_KEY
-        generateValue: true
+        sync: false
       - key: DJANGO_ALLOWED_HOSTS
         value: renais-gin-alexa-oauth.onrender.com
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
