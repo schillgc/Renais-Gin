@@ -95,6 +95,7 @@ jobs:
           import psycopg
           import qrcode
           import redis
+          import whitenoise
           import reportlab
           from psycopg import pq
 
@@ -104,6 +105,7 @@ jobs:
           print("Pillow:", PIL.__version__)
           print("Psycopg:", psycopg.__version__)
           print("Psycopg implementation:", pq.__impl__)
+          print("WhiteNoise:", whitenoise.__version__ if hasattr(whitenoise, "__version__") else "imported")
           print("ReportLab:", reportlab.Version)
           PY
 
