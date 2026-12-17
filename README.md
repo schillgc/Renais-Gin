@@ -12,7 +12,7 @@ Renais Gin is a Django prototype for registering bottle records, submitting sust
 
 [Try the interactive browser demo](https://schillgc.github.io/Renais-Gin/). It demonstrates the bottle and pledge flow using static HTML, CSS, and JavaScript. It does not connect to Django, send form data to a server, create real accounts or reviews, or persist data; refreshing the page resets the demo.
 
-The Django application still requires a Python host and database. GitHub Pages cannot run Django; its static demo remains AI-free and does not transmit or persist form data. See [Quick start](#quick-start) to run the application locally.
+The Django application still requires a Python host and database. GitHub Pages cannot run Django; its static demo remains AI-free and does not transmit or persist form data. See [Quick start](#quick-start) to run the application locally. See [Free test deployment: Render + Neon](docs/FREE_HOSTING_DEPLOYMENT.md) for the separate backend setup.
 
 ## What the prototype does
 
