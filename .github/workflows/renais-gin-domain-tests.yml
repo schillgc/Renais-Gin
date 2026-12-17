@@ -58,7 +58,7 @@ jobs:
 
           wanted = {
               "Django", "holidays", "Pillow", "pycountry", "qrcode", "redis", "reportlab",
-              "gunicorn", "celery",
+              "gunicorn", "celery", "whitenoise",
           }
           requirements = Path("../requirements.txt").read_text(encoding="utf-8").splitlines()
           selected = []
@@ -94,6 +94,7 @@ jobs:
           import holidays
           import pycountry
           import redis
+          import whitenoise
           import reportlab
           from PIL import Image
           import qrcode
@@ -104,6 +105,7 @@ jobs:
           print("holidays:", holidays.__version__)
           print("pycountry:", pycountry.__version__)
           print("Redis:", redis.__version__)
+          print("WhiteNoise:", whitenoise.__version__ if hasattr(whitenoise, "__version__") else "imported")
           print("ReportLab:", reportlab.Version)
           print("Pillow:", Image.__version__)
           print("qrcode:", qrcode.__version__ if hasattr(qrcode, "__version__") else "imported")
