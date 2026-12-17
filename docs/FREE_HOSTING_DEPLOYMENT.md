@@ -1,126 +1,120 @@
-# Free test deployment: Koyeb + Neon
+# Free test deployment: Render + Neon
 
-This guide keeps the GitHub Pages demonstration unchanged and deploys the Django application as a separate HTTPS service.
+This guide deploys the Django application as a separate HTTPS backend while leaving the GitHub Pages demo where it is.
 
-> **Free-tier warning:** Koyeb's free instance is intended for evaluation and hobby projects (512 MB RAM, 0.1 vCPU, 2 GB SSD, one free instance per organization). Neon Free currently includes 100 compute-hours and 1 GB of Postgres storage per project, with compute scaling to zero after five minutes idle. These plans are useful for testing, not a production availability guarantee. Review the live limits before deploying.
+> **Free-tier warning:** Render explicitly says not to use its free instances for production. Free web services spin down after 15 minutes without inbound traffic; the next request takes about a minute to wake. Free web services also have ephemeral filesystems, and any file changes are lost after restart, redeploy, or spin-down. They share 750 free instance-hours per workspace each month. Neon Free includes 100 projects, 10 branches per project, 100 CU-hours, 1 GB database storage, and 5 GB egress per project. Treat this as a development/test deployment, not a reliable production endpoint for Alexa users or valuable documents.
 
 ## Architecture
 
-- GitHub Pages continues to serve the existing static demo.
-- Koyeb runs the Django application and its Alexa OAuth endpoints.
-- Neon stores the Django relational data, including user and Alexa authorization records.
+- GitHub Pages continues serving the static browser demo.
+- Render runs Django and the Renais-Gin OAuth authorization/token endpoints.
+- Neon provides persistent PostgreSQL storage for application and Alexa account-link records.
+- This setup does not yet provide durable storage for uploaded PDFs, generated reports, QR images, or generated holiday artwork. Render's free filesystem is temporary. Do not use those media features with irreplaceable files until S3-compatible object storage is configured.
 
-Do not create a Koyeb PostgreSQL database for this setup: its free database allowance is limited to five active hours. Use Neon instead.
+## 1. Create the Neon PostgreSQL database
 
-## 1. Create the Neon database
+1. Sign in to Neon and create a PostgreSQL project. Choose the US East / Ohio region if available to keep it close to the Render Ohio service.
+2. Create or use the default branch, database, and role.
+3. Open **Connect**. Select the intended branch, database, and role, and copy the direct connection string (not the pooled URL for first deployment).
+4. The connection string has a structure similar to:
 
-1. Sign in to Neon and create a project (choose a region close to your Koyeb region).
-2. Create or use the project's primary branch and database.
-3. Open **Connect** and select the database and role.
-4. Copy the **direct** PostgreSQL connection string for migrations. Keep it private. It has this general form:
+   `postgresql://ROLE:PASSWORD@HOST/DBNAME?sslmode=require`
 
-   `postgresql://ROLE:PASSWORD@HOST/DBNAME?sslmode=require&channel_binding=require`
+5. In the Render Blueprint setup form, split this connection string into the following values:
+   - `DJANGO_DB_NAME`: database name
+   - `DJANGO_DB_USER`: role/user
+   - `DJANGO_DB_PASSWORD`: role password
+   - `DJANGO_DB_HOST`: hostname only, with no scheme, port, or path
 
-5. Split the connection string into the database name, role/user, password, and host. Use port `5432`. The app's production settings require certificate-verifying TLS; configure `DJANGO_DB_SSLMODE=verify-full`. Neon supports `verify-full`.
+The service configures port `5432` and certificate-verifying TLS with `verify-full`. Neon connection details are under its **Connect** dialog. Do not paste the full connection string into the repository or a public issue.
 
-Use the direct (non-pooler) hostname for this single-instance deployment because the startup command applies migrations. A pooled endpoint can be considered later if request concurrency grows.
+## 2. Create the Render service from the Blueprint
 
-## 2. Deploy the Django service to Koyeb
+1. Sign in to Render.
+2. Open **Blueprints** and choose **New Blueprint Instance**.
+3. Connect GitHub if prompted and select `schillgc/Renais-Gin`.
+4. Select the branch containing this deployment configuration for the first Blueprint sync. After the pull request is merged, the service definition explicitly tracks `master`.
+5. Review the Blueprint named `renais-gin-alexa-oauth`. It creates one Python web service on Render's Free plan in Ohio; it does not create a Render Postgres database.
+6. When prompted, enter the four Neon values listed above. Render generates `DJANGO_SECRET_KEY` automatically.
+7. Apply the Blueprint and inspect the first deploy logs.
 
-1. Sign in to Koyeb and choose **Create Web Service**.
-2. Select **GitHub**, connect the GitHub account if prompted, and choose `schillgc/Renais-Gin`.
-3. Deploy the `master` branch after this deployment PR has been merged.
-4. Keep **Buildpack** selected.
-5. Set the Run command to:
+The committed startup command runs `collectstatic`, applies database migrations, and starts Gunicorn bound to Render's assigned `PORT`. The root `requirements.txt` and `.python-version` keep the deployment aligned with the tested Python 3.12 dependency set.
 
-   `sh scripts/start-web.sh`
+The expected service URL is:
 
-6. Expose port `8000` using HTTP.
-7. Choose the free instance in Washington, D.C. (if available for your organization).
-8. Add the environment variables below, then deploy.
+`https://renais-gin-alexa-oauth.onrender.com`
 
-The root `requirements.txt`, `.python-version`, and Procfile are already configured for the repository. The startup script collects static files, applies migrations, and starts Gunicorn. The service binds to Koyeb's `PORT` environment variable.
+If Render assigns a different hostname, update `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` in the service environment before testing.
 
-## 3. Koyeb environment variables
+## 3. Environment variables
 
-Set these in the Koyeb service's **Environment variables and files** section. Use Koyeb's public-domain variable interpolation for `DJANGO_ALLOWED_HOSTS`.
+The Blueprint sets the following baseline values:
 
 | Variable | Value |
 |---|---|
 | `DJANGO_DEBUG` | `false` |
-| `DJANGO_SECRET_KEY` | Generate a unique Django key; never reuse a development key |
-| `DJANGO_ALLOWED_HOSTS` | `{{ KOYEB_PUBLIC_DOMAIN }}` |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://{{ KOYEB_PUBLIC_DOMAIN }}` |
-| `DJANGO_SECURE_SSL_REDIRECT` | `false` |
-| `DJANGO_SESSION_COOKIE_SECURE` | `true` |
-| `DJANGO_CSRF_COOKIE_SECURE` | `true` |
-| `DJANGO_TRUST_PROXY` | `false` |
+| `DJANGO_SECRET_KEY` | Generated by Render |
+| `DJANGO_ALLOWED_HOSTS` | `renais-gin-alexa-oauth.onrender.com` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://renais-gin-alexa-oauth.onrender.com` |
+| `DJANGO_TRUST_PROXY` | `true` |
 | `DJANGO_DB_ENGINE` | `postgresql` |
-| `DJANGO_DB_NAME` | Database name copied from Neon |
-| `DJANGO_DB_USER` | Neon role |
-| `DJANGO_DB_PASSWORD` | Neon role password |
-| `DJANGO_DB_HOST` | Neon endpoint hostname (without port or path) |
 | `DJANGO_DB_PORT` | `5432` |
 | `DJANGO_DB_SSLMODE` | `verify-full` |
 | `DJANGO_DB_CONN_MAX_AGE` | `60` |
+| `ALEXA_OAUTH_CLIENT_ID` | `renais-gin-alexa-prod` |
 | `ALEXA_OAUTH_REQUIRE_PKCE` | `true` |
 
-The Koyeb edge terminates TLS. Its documented edge headers include `X-Forwarded-For` and `X-Forwarded-Host`, but do not document `X-Forwarded-Proto`; therefore this configuration does not tell Django to trust that header. The `.app` top-level domain is on the browser HSTS preload list, so browsers upgrade the Koyeb service hostname to HTTPS. Alexa's authorization and token URLs must also be entered with explicit `https://`.
+Render prompts for the Neon database name, username, password, and hostname. Keep the generated Django key and database credentials in Render's environment settings; never add them to Git.
 
-Set `DJANGO_SECURE_SSL_REDIRECT=false` only for the Koyeb `.koyeb.app` hostname under this documented TLS/HSTS setup. Do not reuse that setting for a different hosting provider or a custom domain without reviewing proxy HTTPS detection. Keep secure session and CSRF cookies enabled.
+Render terminates inbound TLS at its load balancer and forwards traffic to the service over HTTP. This deployment trusts the forwarded HTTPS indicator so Django can correctly enforce HTTPS redirects, secure cookies, and CSRF checks. Keep this setting for Render's managed proxy; do not copy it to a different host without verifying that host's proxy strips and sets the forwarded header safely.
 
-Generate a Django secret locally with:
+## 4. Configure Alexa account linking
 
-```bash
-python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
-```
+After the Render service is live:
 
-Never paste real secrets into source files, GitHub Actions variables, or chat.
+1. Open Alexa Developer Console → your Renais-Gin skill → **Build → Account Linking**.
+2. Enable account linking and choose **Authorization Code Grant**.
+3. Enable PKCE and choose **S256**.
+4. Set the authorization URL to `https://renais-gin-alexa-oauth.onrender.com/alexa/oauth/authorize/`.
+5. Set the access token URL to `https://renais-gin-alexa-oauth.onrender.com/alexa/oauth/token/`.
+6. Set client ID to `renais-gin-alexa-prod`.
+7. Generate an Alexa client secret locally and enter it in the Alexa console.
+8. Choose client authentication that sends client credentials in the token request body (Renais-Gin also accepts HTTP Basic).
+9. Leave scopes blank initially.
+10. Copy **every** regional URL from Alexa's **Alexa Redirect URLs** field.
 
-## 4. Enable Alexa account linking
+Then add these variables to the Render service:
 
-After Koyeb deploys, copy the public hostname it assigns, for example `your-service-your-org.koyeb.app`.
+- `ALEXA_OAUTH_CLIENT_ID=renais-gin-alexa-prod`
+- `ALEXA_OAUTH_CLIENT_SECRET=<the generated client secret>`
+- `ALEXA_OAUTH_REDIRECT_URIS=<all exact regional Alexa Redirect URLs, separated by commas>`
+- `ALEXA_OAUTH_REQUIRE_PKCE=true`
 
-In Alexa Developer Console → your skill → **Build → Account Linking**, configure:
+The Alexa OAuth integration stays disabled until the client ID, secret, and exact redirect URI allowlist are all configured. Do not substitute the Render authorization/token URLs for Alexa's callback URLs.
 
-| Alexa field | Value |
-|---|---|
-| Account linking | Enabled |
-| Grant type | Authorization Code Grant |
-| PKCE | Enabled, S256 |
-| Authorization URI | `https://YOUR-KOYEB-HOST/alexa/oauth/authorize/` |
-| Access Token URI | `https://YOUR-KOYEB-HOST/alexa/oauth/token/` |
-| Client ID | `renais-gin-alexa-prod` |
-| Client secret | Generate a unique secret and store the same value in Koyeb |
-| Client authentication | Send client credentials in the token request body |
-| Scopes | Leave blank initially |
-
-Generate the Alexa secret using:
+Generate the secret locally with:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Add the matching values to Koyeb:
-
-- `ALEXA_OAUTH_CLIENT_ID=renais-gin-alexa-prod`
-- `ALEXA_OAUTH_CLIENT_SECRET=<the generated secret>`
-- `ALEXA_OAUTH_REDIRECT_URIS=<every exact Alexa Redirect URL, comma-separated>`
-- `ALEXA_OAUTH_REQUIRE_PKCE=true`
-
-Copy every regional URL from Alexa's **Alexa Redirect URLs** field exactly. These are callback URLs supplied by Amazon; they are not your Koyeb authorization or token URLs. Save the Alexa configuration and redeploy Koyeb after adding these variables.
+Do not put this secret in GitHub, this documentation, or chat.
 
 ## 5. Verify the deployment
 
-1. Open `https://YOUR-KOYEB-HOST/` and confirm the Django app loads.
-2. Visit `https://YOUR-KOYEB-HOST/accounts/login/` and `/signup/`.
-3. Confirm login, logout, and CSRF-protected forms work over HTTPS.
-4. Confirm Koyeb logs show successful `collectstatic`, migrations, and Gunicorn startup.
-5. In Alexa Developer Console, test account linking using an existing Renais-Gin account.
-6. Confirm consent, authorization-code exchange, refresh, and unlink/revoke flows.
+1. Open `https://renais-gin-alexa-oauth.onrender.com/accounts/login/` and confirm the Django login page loads.
+2. Open `/signup/` and confirm the signup page loads.
+3. Confirm the Render logs show successful static collection, migrations, and Gunicorn startup.
+4. Test login/logout and a CSRF-protected form.
+5. After configuring Alexa, use the Alexa app's Link Account action with an existing Renais-Gin account.
+6. Test consent, authorization-code exchange, refresh rotation, and unlink/revoke behavior.
 
-## Storage limitation before real use
+Free Render services sleep after inactivity, so the first Alexa link may take around a minute to wake the backend. This can make account linking feel unreliable. For a public Alexa skill, upgrade the web service to an always-on plan before inviting users.
 
-Koyeb's free service has no persistent application disk. This app stores uploaded PDFs, generated reports, bottle QR images, and generated holiday images through Django's default file storage. Those files can disappear when the service restarts or redeploys. Neon protects relational records, but it does not store these files.
+## 6. Media storage and production readiness
 
-This deployment is suitable for testing login and Alexa OAuth with non-production data. Before using document uploads, generated reports, or other media with important data, configure durable S3-compatible object storage (for example, Cloudflare R2) and migrate Django's default media storage. Do not treat the free instance as a production service for valuable user files.
+The Django app stores QR images, user-uploaded PDFs, generated reports, and holiday images through Django's default file storage. Render Free has no persistent disk. Files created on that filesystem disappear when the service restarts, redeploys, or spins down. PostgreSQL preserves relational records, not uploaded file bytes.
+
+Before using those features with important data, configure S3-compatible object storage and set Django's default file storage to use it. Neon offers S3-compatible Object Storage, but this repository's current deployment branch does not provision or configure an object-storage bucket. Do not assume the database project alone protects media files.
+
+The Free service is only a test backend. Before production, use an always-on Render plan and durable object storage, then test the Alexa flow again with the exact production hostname.
