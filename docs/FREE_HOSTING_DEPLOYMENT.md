@@ -33,7 +33,7 @@ The service configures port `5432` and certificate-verifying TLS with `verify-fu
 1. Sign in to Render.
 2. Open **Blueprints** and choose **New Blueprint Instance**.
 3. Connect GitHub if prompted and select `schillgc/Renais-Gin`.
-4. Select the branch containing this deployment configuration for the first Blueprint sync. After the pull request is merged, the service definition explicitly tracks `master`.
+4. First merge the deployment pull request into `master`. Then select `master` as the Blueprint's source branch; both `render.yaml` and the startup script must be present on the service's configured branch.
 5. Review the Blueprint named `renais-gin-alexa-oauth`. It creates one Python web service on Render's Free plan in Ohio; it does not create a Render Postgres database.
 6. When prompted, enter the four Neon values listed above and a new `DJANGO_SECRET_KEY` generated locally with Django's key generator (the project validates for at least 50 characters).
 7. Apply the Blueprint and inspect the first deploy logs.
