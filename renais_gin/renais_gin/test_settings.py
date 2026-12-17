@@ -17,6 +17,14 @@ PASSWORD_HASHERS = [
 ]
 MEDIA_ROOT = Path(_TEST_ROOT.name) / "media"
 STATIC_ROOT = Path(_TEST_ROOT.name) / "static"
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 SECURE_SSL_REDIRECT = False
 SESSION_COOKIE_SECURE = False
