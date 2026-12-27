@@ -33,6 +33,16 @@ document.addEventListener("DOMContentLoaded", () => {
         initializeGoodwillFeed(goodwillFeed);
     }
 
+    const ginFlight = document.querySelector("[data-gin-flight]");
+    if (ginFlight) {
+        initializeGinFlightBuilder(ginFlight);
+    }
+
+    const ginMarket = document.querySelector("[data-gin-market]");
+    if (ginMarket) {
+        initializeGinMarketGuide(ginMarket);
+    }
+
     const coach = document.getElementById("pledge-ai-coach");
     if (!coach) {
         return;
@@ -108,6 +118,57 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 });
+
+function initializeGinFlightBuilder(builder) {
+    const choices = Array.from(builder.querySelectorAll("[data-gin-flight-choice]"));
+    const result = builder.querySelector("[data-gin-flight-result]");
+    if (!result || !choices.length) return;
+
+    const update = (changed) => {
+        const selected = choices.filter((choice) => choice.checked);
+        if (selected.length > 3) {
+            changed.checked = false;
+            result.textContent = "A tasting flight fits three bottles. Remove one before adding another.";
+            return;
+        }
+        if (!selected.length) {
+            result.textContent = "Choose up to three bottles below.";
+            return;
+        }
+        result.textContent = `Your flight: ${selected.map((choice) => `${choice.value} (${choice.dataset.style})`).join(" · ")}`;
+    };
+
+    choices.forEach((choice) => choice.addEventListener("change", () => update(choice)));
+}
+
+function initializeGinMarketGuide(guide) {
+    const select = guide.querySelector("[data-gin-market-select]");
+    const detail = guide.querySelector("[data-gin-market-detail]");
+    if (!select || !detail) return;
+
+    const guidance = {
+        US: "Alcohol shipping and retail rules vary by state. Check that the seller can legally deliver to your destination and meets local age-verification requirements.",
+        UK: "Check the retailer's postcode coverage, purchase-age checks and current delivery terms before ordering.",
+        EU: "Cross-border alcohol sales, taxes and delivery rules vary by country. Confirm the rules for your destination with the seller.",
+        other: "Confirm local purchase-age and import rules, and check that the retailer can legally ship to your destination.",
+    };
+
+    try {
+        const saved = window.localStorage.getItem("renais-gin-market");
+        if (saved && Object.hasOwn(guidance, saved)) select.value = saved;
+    } catch {
+        // The guide still works when browser storage is unavailable.
+    }
+    detail.textContent = guidance[select.value] || guidance.other;
+    select.addEventListener("change", () => {
+        detail.textContent = guidance[select.value] || guidance.other;
+        try {
+            window.localStorage.setItem("renais-gin-market", select.value);
+        } catch {
+            // Selection remains useful for this page view.
+        }
+    });
+}
 
 function initializeHolidayExperience(hero) {
     const regionSelect = hero.querySelector("#holiday-region-select");
@@ -445,7 +506,8 @@ function initializeGoodwillFeed(feed) {
                         link.rel = "noopener noreferrer";
                         link.textContent = story.title;
                         const source = document.createElement("span");
-                        source.textContent = typeof story.source === "string" ? story.source : "News source";
+                        const locality = story.is_local === true ? " · USA" : "";
+                        source.textContent = `${typeof story.source === "string" ? story.source : "News source"}${locality}`;
                         item.append(link, source);
                         list.append(item);
                         storyCount += 1;
@@ -454,12 +516,12 @@ function initializeGoodwillFeed(feed) {
                 }
                 container.append(card);
             });
-            if (!container.childElementCount) {
-                container.textContent = "No recent headlines are available right now. Please check back soon.";
+            if (data.feed_available !== true) {
+                container.textContent = "The news source is temporarily unavailable. Your reflection prompts are still ready; check back shortly for headlines.";
             } else if (!storyCount) {
                 const empty = document.createElement("p");
                 empty.className = "goodwill-feed__empty";
-                empty.textContent = "No matching headlines are available right now. The reflection prompts are here whenever you need them.";
+                empty.textContent = "No recent headlines fit these reflection themes yet. The prompts are here whenever you need them.";
                 container.append(empty);
             }
             const updatedAt = Date.parse(data.updated_at || "");

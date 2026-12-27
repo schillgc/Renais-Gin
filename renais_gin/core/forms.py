@@ -1,7 +1,8 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
+from django.utils import timezone
 
-from .models import Bottle, CommunityCircle, KarmaPledge, UserPDFDocument
+from .models import Bottle, CommunityCircle, GinTastingLog, KarmaPledge, UserPDFDocument
 
 
 class BottleRegistrationForm(forms.Form):
@@ -131,3 +132,58 @@ class SignupForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "form-control")
+
+
+class GinTastingLogForm(forms.ModelForm):
+    class Meta:
+        model = GinTastingLog
+        fields = (
+            "rating",
+            "tasting_notes",
+            "tonic",
+            "garnish",
+            "favorite_serve",
+            "tasted_on",
+            "share_rating",
+        )
+        widgets = {
+            "rating": forms.NumberInput(attrs={
+                "class": "form-control",
+                "min": "0",
+                "max": "5",
+                "step": "0.5",
+                "placeholder": "0–5",
+            }),
+            "tasting_notes": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 3,
+                "maxlength": 1000,
+                "placeholder": "What stood out in the glass?",
+            }),
+            "tonic": forms.TextInput(attrs={"class": "form-control", "placeholder": "Tonic or mixer"}),
+            "garnish": forms.TextInput(attrs={"class": "form-control", "placeholder": "Garnish"}),
+            "favorite_serve": forms.TextInput(attrs={"class": "form-control", "placeholder": "G&T, Martini, or another serve"}),
+            "tasted_on": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "share_rating": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+        labels = {
+            "rating": "Your rating (optional, out of 5)",
+            "tasting_notes": "Private tasting notes",
+            "favorite_serve": "Favorite serve",
+            "share_rating": "Include only this rating in the anonymous community average",
+        }
+        help_texts = {
+            "share_rating": "Your notes, username, and serve details are never shared.",
+        }
+
+    def clean_rating(self):
+        rating = self.cleaned_data.get("rating")
+        if rating is not None and rating * 2 != (rating * 2).to_integral_value():
+            raise forms.ValidationError("Choose a whole or half-star rating.")
+        return rating
+
+    def clean_tasted_on(self):
+        tasted_on = self.cleaned_data["tasted_on"]
+        if tasted_on > timezone.localdate():
+            raise forms.ValidationError("A tasting date cannot be in the future.")
+        return tasted_on

@@ -1,24 +1,24 @@
-"""Curate a small, cached set of recent goodwill reporting from GDELT."""
+"""Build a cached goodwill digest from public Good News Network RSS feeds."""
 
-import json
 import logging
-from datetime import datetime
+from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 from django.core.cache import cache
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-_ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc"
 _CACHE_SECONDS = 15 * 60
-_QUERY = (
-    '"community garden" OR "food bank" OR "mutual aid" OR '
-    '"volunteers" OR "community-led" OR "restoration project" OR '
-    '"school opens" OR "free clinic" OR "wildlife rescue" OR '
-    '"clean water" OR "disaster relief" OR "community raises"'
-)
+_FAILURE_CACHE_SECONDS = 60
+_MAX_FEED_BYTES = 2_000_000
+_FEEDS = {
+    "world": "https://www.goodnewsnetwork.org/category/news/world/feed/",
+    "us": "https://www.goodnewsnetwork.org/category/news/usa/feed/",
+}
 _PROMPTS = (
     {
         "key": "joy",
@@ -37,9 +37,21 @@ _PROMPTS = (
     },
 )
 _CATEGORY_TERMS = {
-    "joy": ("celebrat", "reopen", "award", "festival", "joy", "hope", "success"),
-    "kindness": ("volunteer", "mutual aid", "donat", "help", "rescue", "care", "food bank"),
-    "good_work": ("restore", "clean water", "school", "clinic", "garden", "community", "project"),
+    "joy": ("joy", "celebrat", "birthday", "surprise", "reunited", "award", "hope"),
+    "kindness": (
+        "inspiring", "heroes", "volunteer", "donat", "rescue", "help", "kindness",
+        "neighbor", "food bank", "adopt", "saved",
+    ),
+    "good_work": (
+        "good earth", "science", "health", "kids", "school", "environment",
+        "conservation", "research", "community", "restor", "protect",
+    ),
+}
+_FOCUS_TERMS = {
+    "environmental": ("good earth", "animals", "science", "environment", "forest", "river", "wildlife", "climate"),
+    "community": ("inspiring", "heroes", "world", "usa", "health", "community", "neighbor", "volunteer"),
+    "education": ("kids", "science", "school", "education", "student", "learn", "teacher", "research"),
+    "other": (),
 }
 
 
@@ -50,93 +62,142 @@ def _safe_country(country_code):
     return value if len(value) == 2 and value.isalpha() else ""
 
 
-def _fetch_articles(country_code):
-    params = {
-        "query": _QUERY,
-        "mode": "ArtList",
-        "format": "json",
-        "sort": "DateDesc",
-        "maxrecords": "30",
-    }
-    if country_code:
-        params["query"] = f"({_QUERY}) sourcecountry:{country_code}"
+def _fetch_feed(feed_name, url, is_local=False):
     request = Request(
-        f"{_ENDPOINT}?{urlencode(params)}",
-        headers={"User-Agent": "Renais-Gin/1.0 (public goodwill headlines)"},
+        url,
+        headers={
+            "User-Agent": "Renais-Gin/1.0 (dashboard public RSS reader)",
+            "Accept": "application/rss+xml, application/xml, text/xml",
+        },
     )
     try:
-        with urlopen(request, timeout=4) as response:
-            payload = json.loads(response.read(512_000))
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
-        logger.info("Goodwill headlines are temporarily unavailable: %s", type(exc).__name__)
-        return []
+        with urlopen(request, timeout=6) as response:
+            payload = response.read(_MAX_FEED_BYTES + 1)
+        if len(payload) > _MAX_FEED_BYTES:
+            raise ValueError("RSS feed exceeded the size limit")
+        root = ElementTree.fromstring(payload)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, ElementTree.ParseError) as exc:
+        logger.info("Goodwill %s RSS feed unavailable (%s).", feed_name, type(exc).__name__)
+        return [], None
 
-    articles = payload.get("articles", []) if isinstance(payload, dict) else []
-    cleaned = []
-    for article in articles[:30] if isinstance(articles, list) else []:
-        if not isinstance(article, dict):
+    channel = root.find("channel")
+    if channel is None:
+        return [], None
+
+    updated_at = None
+    build_date = channel.findtext("lastBuildDate")
+    if build_date:
+        try:
+            updated_at = parsedate_to_datetime(build_date).astimezone().isoformat(timespec="minutes")
+        except (TypeError, ValueError, OverflowError):
+            pass
+
+    articles = []
+    for item in channel.findall("item")[:30]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        if not title or len(title) > 400 or len(link) > 2000:
             continue
-        title = article.get("title")
-        url = article.get("url")
-        if not isinstance(title, str) or not title.strip() or len(title) > 400:
+        parsed_link = urlsplit(link)
+        if (
+            parsed_link.scheme != "https"
+            or parsed_link.hostname not in {"www.goodnewsnetwork.org", "goodnewsnetwork.org"}
+        ):
             continue
-        if not isinstance(url, str) or not url.startswith("https://") or len(url) > 2000:
-            continue
-        domain = article.get("domain")
-        if not isinstance(domain, str) or len(domain) > 150:
-            domain = "News source"
-        seen = article.get("seendate", "")
-        cleaned.append({
-            "title": title.strip(),
-            "url": url,
-            "source": domain,
-            "seen": seen[:20] if isinstance(seen, str) else "",
-            "country": article.get("sourcecountry", ""),
+        topics = [
+            (category.text or "").strip()
+            for category in item.findall("category")
+            if (category.text or "").strip()
+        ]
+        articles.append({
+            "title": title,
+            "url": link,
+            "source": "Good News Network",
+            "topics": topics,
+            "is_local": is_local,
         })
-    return cleaned
+    return articles, updated_at
 
 
 def _category_for(article):
-    title = article["title"].casefold()
-    for category, terms in _CATEGORY_TERMS.items():
-        if any(term in title for term in terms):
+    searchable = " ".join([article["title"], *article["topics"]]).casefold()
+    for category in ("kindness", "joy", "good_work"):
+        if any(term in searchable for term in _CATEGORY_TERMS[category]):
             return category
     return "good_work"
 
 
-def get_goodwill_digest(country_code=""):
-    """Return a short digest, falling back to global headlines on local gaps."""
-    country_code = _safe_country(country_code)
-    cache_key = f"goodwill-digest-v1-{country_code or 'global'}"
+def _focus_priority(article, focus):
+    terms = _FOCUS_TERMS.get(focus, ())
+    if not terms:
+        return 1
+    searchable = " ".join([article["title"], *article["topics"]]).casefold()
+    return 0 if any(term in searchable for term in terms) else 1
+
+
+def _load_articles(country_code):
+    cache_key = f"goodwill-rss-v2-{country_code or 'global'}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
-    articles = _fetch_articles(country_code)
-    local_count = len(articles)
-    if country_code and local_count < 6:
-        seen_urls = {article["url"] for article in articles}
-        articles.extend(
-            article for article in _fetch_articles("")
-            if article["url"] not in seen_urls
-        )
+    articles = []
+    updated_at = None
+    if country_code == "US":
+        local_articles, updated_at = _fetch_feed("USA", _FEEDS["us"], is_local=True)
+        articles.extend(local_articles)
 
-    groups = {prompt["key"]: [] for prompt in _PROMPTS}
-    for article in articles:
-        article["category"] = _category_for(article)
-        group = groups[article["category"]]
-        if len(group) < 3:
-            group.append(article)
+    world_articles, world_updated_at = _fetch_feed("World", _FEEDS["world"])
+    known_urls = {article["url"] for article in articles}
+    articles.extend(article for article in world_articles if article["url"] not in known_urls)
+    updated_at = updated_at or world_updated_at
+    if not updated_at:
+        updated_at = timezone.localtime().isoformat(timespec="minutes")
 
     result = {
+        "articles": articles,
+        "updated_at": updated_at,
+        "available": bool(articles),
+        "local_count": sum(article["is_local"] for article in articles),
+    }
+    cache.set(
+        cache_key,
+        result,
+        _CACHE_SECONDS if articles else _FAILURE_CACHE_SECONDS,
+    )
+    return result
+
+
+def get_goodwill_digest(country_code="", focus=""):
+    """Return recent goodwill headlines and order them around a pledge focus."""
+    country_code = _safe_country(country_code)
+    if focus not in _FOCUS_TERMS:
+        focus = ""
+
+    feed = _load_articles(country_code)
+    groups = {prompt["key"]: [] for prompt in _PROMPTS}
+    ranked_articles = sorted(
+        feed["articles"],
+        key=lambda article: (
+            _focus_priority(article, focus),
+            not article["is_local"],
+        ),
+    )
+    for article in ranked_articles:
+        category = _category_for(article)
+        if len(groups[category]) < 3:
+            groups[category].append(article)
+
+    return {
         "prompts": [
             {**prompt, "stories": groups[prompt["key"]]}
             for prompt in _PROMPTS
         ],
         "country_code": country_code,
-        "local_count": local_count,
-        "updated_at": datetime.now().astimezone().isoformat(timespec="minutes"),
-        "source_url": "https://www.gdeltproject.org/",
+        "local_count": feed["local_count"],
+        "focus": focus,
+        "feed_available": feed["available"],
+        "updated_at": feed["updated_at"],
+        "source_url": "https://www.goodnewsnetwork.org/more/rss-feeds/",
+        "source_name": "Good News Network",
     }
-    cache.set(cache_key, result, _CACHE_SECONDS)
-    return result

@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 import pycountry
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import connections, transaction
@@ -478,8 +479,18 @@ def _claim_cache_entry(cache_key):
 
 
 def _reserve_user_request(user, provider):
+    """Reserve a per-user hourly request slot for holiday image generation.
+
+    Uses database row locking to serialize concurrent requests from the same
+    account, preventing race conditions when multiple requests arrive
+    simultaneously. Returns the created AIUsageRecord, or None if the hourly
+    limit has been reached.
+    """
     hour_ago = timezone.now() - timedelta(hours=1)
     with _database_write_lock(), transaction.atomic():
+        # Lock the user row to serialize concurrent requests from the same account;
+        # without this, concurrent requests can all pass the same count.
+        user = get_user_model().objects.select_for_update().get(pk=user.pk)
         recent_requests = AIUsageRecord.objects.filter(
             user=user,
             feature="holiday_image",

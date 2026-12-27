@@ -43,6 +43,7 @@ from .holiday_images import (
     _build_prompt,
     _claim_cache_entry,
     _generate_cloudflare_image,
+    _reserve_user_request,
 )
 
 
@@ -502,6 +503,38 @@ class HolidayImageCleanupTests(TestCase):
 
 
 class HolidayImageConcurrencyTests(TransactionTestCase):
+    def test_parallel_user_reservations_respect_hourly_limit(self):
+        user = User.objects.create_user(
+            username="holiday-image-concurrent-user",
+            password="test-only-password",
+        )
+        user_id = user.pk
+        worker_count = 6
+        start = Barrier(worker_count)
+
+        def reserve():
+            close_old_connections()
+            try:
+                worker_user = User.objects.get(pk=user_id)
+                start.wait()
+                record = _reserve_user_request(worker_user, "local")
+                return record.pk if record else None
+            finally:
+                close_old_connections()
+
+        with override_settings(HOLIDAY_IMAGE_USER_HOURLY_LIMIT=1):
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                results = list(executor.map(lambda _: reserve(), range(worker_count)))
+
+        self.assertEqual(sum(record_id is not None for record_id in results), 1)
+        self.assertEqual(
+            AIUsageRecord.objects.filter(
+                user_id=user_id,
+                feature="holiday_image",
+            ).count(),
+            1,
+        )
+
     def test_parallel_claims_create_one_pending_cache_entry(self):
         worker_count = 6
         start = Barrier(worker_count)

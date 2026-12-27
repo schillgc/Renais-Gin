@@ -12,7 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Avg, Count, Exists, OuterRef, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,18 +28,22 @@ from .ai import (
 from .forms import (
     BottleRegistrationForm,
     CommunityCircleForm,
+    GinTastingLogForm,
     PDFUploadForm,
     PledgeCoachForm,
     PledgeSubmissionForm,
     SignupForm,
 )
 from .goodwill import get_goodwill_digest
+from .gin_catalog import FLAVOR_LABELS, GIN_BY_SLUG, GIN_CATALOG, STYLE_FILTERS
 from .models import (
     AIUsageDailyQuota,
     AIUsageRecord,
     Bottle,
     CommunityCircle,
     GeneratedReport,
+    GinShelfItem,
+    GinTastingLog,
     KarmaPledge,
     MovementMetrics,
     PledgeVote,
@@ -181,6 +185,128 @@ def dashboard(request):
     return render(request, 'core/dashboard.html', context)
 
 
+def _render_gin_guide(request, tasting_forms=None):
+    query = request.GET.get("q", "").strip()[:80]
+    flavor = request.GET.get("flavor", "").strip()
+    style = request.GET.get("style", "").strip()
+    shelf_only = request.GET.get("shelf") == "1"
+    allowed_flavors = dict(FLAVOR_LABELS)
+    if flavor not in allowed_flavors:
+        flavor = ""
+    if style not in STYLE_FILTERS:
+        style = ""
+
+    shelf_slugs = set()
+    user_logs = {}
+    if request.user.is_authenticated:
+        shelf_slugs = set(
+            GinShelfItem.objects.filter(user=request.user).values_list("gin_slug", flat=True)
+        )
+        for log in GinTastingLog.objects.filter(user=request.user):
+            user_logs.setdefault(log.gin_slug, []).append(log)
+
+    shared_ratings = {
+        row["gin_slug"]: row
+        for row in GinTastingLog.objects.filter(share_rating=True, rating__isnull=False)
+        .values("gin_slug")
+        .annotate(average=Avg("rating"), count=Count("id"))
+    }
+    selected_gins = []
+    for source_gin in GIN_CATALOG:
+        gin = dict(source_gin)
+        gin["saved"] = gin["slug"] in shelf_slugs
+        gin["my_logs"] = user_logs.get(gin["slug"], [])[:4]
+        for log in gin["my_logs"]:
+            log.rating_label = f"{log.rating:.1f}/5" if log.rating is not None else ""
+        gin["tasting_form"] = (tasting_forms or {}).get(gin["slug"]) or GinTastingLogForm(
+            prefix=gin["slug"]
+        )
+        gin["flavor_rows"] = [
+            {"label": label, "score": gin["profile"].get(key, 0), "percent": gin["profile"].get(key, 0) * 20}
+            for key, label in FLAVOR_LABELS
+        ]
+        ratings = shared_ratings.get(gin["slug"], {})
+        gin["community_average"] = ratings.get("average")
+        gin["community_count"] = ratings.get("count", 0)
+        gin["community_ready"] = gin["community_count"] >= 3
+        if shelf_only and not gin["saved"]:
+            continue
+        if style and gin["style_filter"] != style:
+            continue
+        if flavor and gin["profile"].get(flavor, 0) < 3:
+            continue
+        searchable = " ".join((
+            gin["name"], gin["maker"], gin["origin"], gin["style"],
+            gin["notes"], gin["botanicals"],
+        )).casefold()
+        if query and query.casefold() not in searchable:
+            continue
+        selected_gins.append(gin)
+
+    context = {
+        "gins": selected_gins,
+        "query": query,
+        "selected_flavor": flavor,
+        "selected_style": style,
+        "flavors": FLAVOR_LABELS,
+        "styles": STYLE_FILTERS,
+        "shelf_only": shelf_only,
+        "is_logged_in": request.user.is_authenticated,
+        "tasting_forms": tasting_forms or {},
+    }
+    return render(request, "core/gin_guide.html", context)
+
+
+def gin_discovery(request):
+    return _render_gin_guide(request)
+
+
+@login_required
+@require_http_methods(["POST"])
+def gin_shelf_update(request, slug):
+    if slug not in GIN_BY_SLUG:
+        raise Http404
+    item_query = GinShelfItem.objects.filter(user=request.user, gin_slug=slug)
+    if request.POST.get("action") == "remove":
+        item_query.delete()
+        messages.success(request, "Removed from your gin shelf.")
+    else:
+        GinShelfItem.objects.update_or_create(
+            user=request.user,
+            gin_slug=slug,
+            defaults={"is_owned": request.POST.get("is_owned") == "on"},
+        )
+        messages.success(request, "Saved to your private gin shelf.")
+    return redirect(reverse("core:gin_discovery") + "#" + slug)
+
+
+@login_required
+@require_http_methods(["POST"])
+def gin_tasting_create(request, slug):
+    if slug not in GIN_BY_SLUG:
+        raise Http404
+    form = GinTastingLogForm(request.POST)
+    if form.is_valid():
+        tasting = form.save(commit=False)
+        tasting.user = request.user
+        tasting.gin_slug = slug
+        tasting.save()
+        messages.success(request, "Your tasting is saved privately in your log.")
+        return redirect(reverse("core:gin_discovery") + "#" + slug)
+    messages.error(request, "Please correct the tasting log fields and try again.")
+    return _render_gin_guide(request, tasting_forms={slug: form})
+
+
+@login_required
+@require_http_methods(["POST"])
+def gin_tasting_delete(request, tasting_id):
+    tasting = get_object_or_404(GinTastingLog, pk=tasting_id, user=request.user)
+    slug = tasting.gin_slug
+    tasting.delete()
+    messages.success(request, "The tasting was removed from your private log.")
+    return redirect(reverse("core:gin_discovery") + "#" + slug)
+
+
 @login_required
 def register_bottle(request):
     """Register a new bottle and redirect to pledge page"""
@@ -300,11 +426,17 @@ def submit_pledge(request, bottle_id):
 
 
 def _reserve_ai_request(user, provider, feature):
-    """Atomically reserve a provider request against per-user and daily limits."""
+    """Atomically reserve a provider request against per-user and daily limits.
+
+    Uses database row locking to serialize concurrent requests from the same
+    user or against the same daily quota, preventing race conditions when
+    multiple requests arrive simultaneously.
+    """
     now = timezone.now()
     hour_start = now - timedelta(hours=1)
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
+        # Lock the user row to serialize concurrent requests from the same account
+        user = get_user_model().objects.select_for_update().get(pk=user.pk)
         user_request_count = AIUsageRecord.objects.filter(
             user=user,
             feature=feature,
@@ -662,7 +794,16 @@ def api_goodwill(request):
     country_code = request.GET.get("country", "").strip().upper()
     if country_code and country_code not in HolidayCalendarService.supported_regions():
         return JsonResponse({"error": "Select a supported country or region."}, status=400)
-    return JsonResponse(get_goodwill_digest(country_code))
+    focus = (
+        KarmaPledge.objects.filter(user=request.user)
+        .values("impact_type")
+        .annotate(pledge_count=Count("pk"))
+        .order_by("-pledge_count", "impact_type")
+        .values_list("impact_type", flat=True)
+        .first()
+        or ""
+    )
+    return JsonResponse(get_goodwill_digest(country_code, focus))
 
 
 @login_required

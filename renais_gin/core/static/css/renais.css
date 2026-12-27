@@ -713,6 +713,126 @@ h1, h2, h3, h4, h5, h6 {
     }
 }
 
+/* Gin discovery and private tasting journal */
+.gin-guide-hero {
+    position: relative;
+    overflow: hidden;
+    padding: clamp(2rem, 6vw, 5rem);
+    border-radius: 1.6rem;
+    color: #fff;
+    background: radial-gradient(circle at 82% 15%, rgba(198, 164, 103, .32), transparent 26%),
+                linear-gradient(125deg, #203847 0%, #324b50 54%, #586648 100%);
+    box-shadow: 0 1.5rem 3rem rgba(44, 62, 80, .16);
+}
+
+.gin-guide-hero::after {
+    content: "";
+    position: absolute;
+    inset: auto -5rem -11rem auto;
+    width: 25rem;
+    aspect-ratio: 1;
+    border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2rem rgba(255, 255, 255, .035), 0 0 0 4rem rgba(255, 255, 255, .025);
+    pointer-events: none;
+}
+
+.gin-guide-hero h1 { color: #fff; max-width: 12ch; font-size: clamp(2.5rem, 5.8vw, 4.6rem); line-height: 1.05; }
+.gin-guide-hero > p:not(.gin-guide-eyebrow) { max-width: 42rem; color: rgba(255,255,255,.83); font-size: 1.12rem; }
+.gin-guide-eyebrow { margin: 0 0 .65rem; color: var(--renais-burgundy); font-size: .76rem; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+.gin-guide-hero .gin-guide-eyebrow { color: #e7c98d; }
+.gin-guide-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.5rem; }
+.gin-guide-hero .btn-outline-secondary { border-color: rgba(255,255,255,.62); color: #fff; }
+.gin-guide-hero .btn-outline-secondary:hover { color: var(--renais-dark); background: #fff; }
+
+.gin-guide-intro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.25rem 0 4rem; }
+.gin-guide-intro > div { padding: 1.5rem; border: 1px solid #e8e4dc; border-radius: 1rem; background: #fff; }
+.gin-guide-intro h2 { margin: .45rem 0; font-size: 1.3rem; }
+.gin-guide-intro p { margin: 0; color: #68737b; }
+.gin-guide-number { color: #b38d4a; font-size: .76rem; font-weight: 700; letter-spacing: .14em; }
+.gin-availability { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); gap: 1.5rem; align-items: center; padding: 1.35rem 1.5rem; margin: -2rem 0 3.5rem; border: 1px solid #e4e0d7; border-radius: 1rem; background: #fff; }
+.gin-availability h2 { margin: 0 0 .35rem; font-size: 1.4rem; }
+.gin-availability p { margin: 0; color: #68747a; }
+.gin-market-picker label { display: block; margin-bottom: .35rem; color: #384b56; font-size: .85rem; font-weight: 700; }
+.gin-market-picker .gin-market-note { margin-top: .45rem; font-size: .8rem; }
+.gin-catalog-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.gin-catalog-heading h2 { margin-bottom: .35rem; font-size: clamp(1.8rem, 4vw, 2.6rem); }
+.gin-filter-panel { display: grid; grid-template-columns: minmax(15rem, 2fr) 1fr 1fr auto; align-items: end; gap: .8rem; padding: 1rem; margin-bottom: 1.25rem; border: 1px solid #e7e2d8; border-radius: 1rem; background: #fbfaf7; }
+.gin-filter-panel label, .gin-form-field label { display: block; margin-bottom: .35rem; color: #384b56; font-size: .86rem; font-weight: 700; }
+.gin-filter-panel .btn { min-height: 2.55rem; }
+.gin-text-link { color: #80524b; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.gin-flight-builder { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.4rem; margin: 1.5rem 0; border-left: 3px solid var(--renais-gold); border-radius: .9rem; background: #f2f0e9; }
+.gin-flight-builder h3 { margin: 0 0 .3rem; font-size: 1.25rem; }
+.gin-flight-result { min-width: 12rem; max-width: 28rem; color: #445660; font-size: .92rem; }
+.gin-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.15rem; }
+.gin-card { scroll-margin-top: 6rem; padding: 1.25rem; border: 1px solid #e9e5de; border-radius: 1.1rem; background: #fff; box-shadow: 0 .75rem 2rem rgba(44,62,80,.07); }
+.gin-card-topline { display: flex; justify-content: space-between; gap: .6rem; color: #778188; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.gin-bottle-mark { position: relative; display: grid; place-items: center; width: 4.3rem; height: 5.3rem; margin: 1rem auto .85rem; border: 1px solid rgba(198,164,103,.65); border-radius: 1.1rem .85rem .8rem .8rem; color: #f7f2e9; background: linear-gradient(135deg, #365b5a, #243f4c); box-shadow: inset .45rem 0 rgba(255,255,255,.08), 0 .6rem 1rem rgba(44,62,80,.15); }
+.gin-bottle-mark::before { content: ""; position: absolute; top: -.8rem; left: 1.5rem; width: 1.2rem; height: .9rem; border: 1px solid #b89257; border-radius: .22rem .22rem 0 0; background: #b89257; }
+.gin-bottle-mark::after { content: ""; position: absolute; top: -.22rem; left: 1.23rem; width: 1.75rem; height: .4rem; border: 1px solid rgba(198,164,103,.8); border-radius: .35rem .35rem 0 0; background: #365b5a; }
+.gin-bottle-mark span { font-family: 'Playfair Display', serif; font-size: 1.8rem; }
+.gin-bottle-mark i { position: absolute; right: -.35rem; bottom: .65rem; left: -.35rem; height: 1.15rem; border: 1px solid rgba(198,164,103,.7); background: rgba(247,242,233,.94); }
+.gin-card-maker { margin: 0; color: #9a7650; font-size: .76rem; font-weight: 700; letter-spacing: .12em; text-align: center; text-transform: uppercase; }
+.gin-card h3 { margin: .2rem 0; font-size: 1.55rem; text-align: center; }
+.gin-card-style { margin: 0; color: #67757d; font-size: .9rem; text-align: center; }
+.gin-card-notes { min-height: 3rem; margin: .85rem 0; color: #45535b; text-align: center; }
+.gin-community-rating { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: .45rem; padding: .65rem; border-radius: .75rem; background: #f7f5ef; color: #53616a; font-size: .82rem; text-align: center; }
+.gin-community-rating strong { color: #334957; font-size: 1.05rem; }
+.gin-flavor-map { margin: 1.1rem 0; }
+.gin-section-label { display: flex; justify-content: space-between; gap: .5rem; margin-bottom: .55rem; color: #374b57; font-size: .8rem; font-weight: 700; }
+.gin-section-label span { color: #8a9297; font-size: .7rem; font-weight: 400; }
+.gin-flavor-row { display: grid; grid-template-columns: 6.2rem minmax(3rem, 1fr) 1.4rem; align-items: center; gap: .55rem; margin: .36rem 0; color: #66727a; font-size: .77rem; }
+.gin-flavor-row b { color: #3d505c; font-size: .75rem; text-align: right; }
+.gin-flavor-track { display: block; overflow: hidden; height: .42rem; border-radius: 1rem; background: #ece9e2; }
+.gin-flavor-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b08d55, #75875e); }
+.gin-pairing-strip { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; padding: .9rem; border-radius: .8rem; background: #f7f8f5; }
+.gin-pairing-strip div:last-child { grid-column: 1 / -1; }
+.gin-pairing-strip span { display: block; margin-bottom: .12rem; color: #7d878b; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; }
+.gin-pairing-strip strong { color: #354b54; font-size: .87rem; font-weight: 700; }
+.gin-details, .gin-log-details, .gin-private-log { padding: .85rem 0; border-bottom: 1px solid #ebe8e2; color: #43535b; }
+.gin-details summary, .gin-log-details summary, .gin-private-log summary { color: #425864; cursor: pointer; font-size: .9rem; font-weight: 700; }
+.gin-details dl { display: grid; grid-template-columns: 8rem 1fr; gap: .45rem .75rem; margin: 1rem 0; font-size: .85rem; }
+.gin-details dt { color: #7b8588; }
+.gin-details dd { margin: 0; color: #3d4a51; }
+.gin-shelf-form { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .8rem 0; border-bottom: 1px solid #ebe8e2; }
+.gin-shelf-form .form-check-input { margin-right: .25rem; }
+.gin-log-form { display: grid; gap: .8rem; padding-top: .9rem; }
+.gin-log-pairings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.gin-form-field textarea { resize: vertical; }
+.gin-form-errors { color: #9b3d3d; font-size: .86rem; }
+.gin-share-check { padding-left: 1.6rem; }
+.gin-share-check small { display: block; color: #778188; }
+.gin-private-entry { padding: .75rem 0; border-top: 1px solid #eeece6; font-size: .86rem; }
+.gin-private-entry strong, .gin-private-entry span { display: block; color: #57666e; }
+.gin-private-entry p { margin: .35rem 0 0; color: #36464f; }
+.gin-flight-choice { display: inline-flex; align-items: center; gap: .45rem; margin-top: .85rem; color: #5f6d72; font-size: .84rem; cursor: pointer; }
+.gin-empty-state { padding: 2rem; border: 1px dashed #d6cdbd; border-radius: 1rem; background: #fcfbf8; text-align: center; }
+.gin-empty-state h3 { font-size: 1.45rem; }
+.gin-guide-footnote { margin-top: 2rem; padding: 1.4rem; border: 1px solid #e9e5de; border-radius: 1rem; color: #68747a; background: #fbfaf7; font-size: .88rem; }
+.gin-guide-footnote h2 { margin-bottom: .6rem; font-size: 1.35rem; }
+.gin-guide-footnote p:last-child { color: #485a60; font-weight: 700; }
+.gin-login-link { display: block; width: 100%; margin-top: .85rem; }
+.gin-dashboard-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.3rem 1.6rem; margin: 1.25rem 0 2.25rem; border: 1px solid #e6e0d5; border-radius: 1rem; background: linear-gradient(110deg, #f8f5ed, #fff); }
+.gin-dashboard-link h2 { margin: 0 0 .35rem; font-size: 1.4rem; }
+.gin-dashboard-link p:last-child { margin: 0; color: #6b777d; }
+
+@media (max-width: 767.98px) {
+    .gin-guide-intro, .gin-card-grid, .gin-availability { grid-template-columns: 1fr; }
+    .gin-filter-panel { grid-template-columns: 1fr 1fr; }
+    .gin-filter-search { grid-column: 1 / -1; }
+    .gin-filter-panel > .btn { grid-column: 1 / -1; }
+    .gin-flight-builder, .gin-catalog-heading, .gin-dashboard-link { align-items: flex-start; flex-direction: column; }
+    .gin-flight-result { min-width: 0; }
+}
+
+@media (max-width: 420px) {
+    .gin-filter-panel { grid-template-columns: 1fr; }
+    .gin-filter-search, .gin-filter-panel > .btn { grid-column: auto; }
+    .gin-card { padding: 1rem; }
+    .gin-details dl { grid-template-columns: 1fr; gap: .15rem; }
+    .gin-details dd { margin-bottom: .6rem; }
+}
+
 /* Number circles for the registration journey */
 .number-circle {
     width: 50px;
