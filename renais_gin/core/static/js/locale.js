@@ -9,10 +9,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let countryLanguages = {};
     try {
-        countryLanguages = JSON.parse(countryLanguagesNode.textContent);
+        const parsed = JSON.parse(countryLanguagesNode.textContent ?? "");
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+        countryLanguages = parsed;
     } catch {
         return;
     }
+    // Cache the option set once; hasLanguage/languageLabel run on every scan.
+    const languageOptions = Array.from(languageSelect.options);
+    const languageValues = new Set(languageOptions.map((option) => option.value));
 
     const textSources = new WeakMap();
     const attributeSources = new WeakMap();
@@ -58,10 +63,9 @@ document.addEventListener("DOMContentLoaded", () => {
         countryLanguageFallback = Boolean(country && (!language || !hasLanguage(language)));
         return language && hasLanguage(language) ? language : browserLanguage();
     };
-    const hasLanguage = (language) => Array.from(languageSelect.options)
-        .some((option) => option.value === language);
-    const languageLabel = (language) => Array.from(languageSelect.options)
-        .find((option) => option.value === language)?.textContent || language;
+    const hasLanguage = (language) => languageValues.has(language);
+    const languageLabel = (language) =>
+        languageOptions.find((option) => option.value === language)?.textContent || language;
     const setLanguageStatus = (message, retry = false) => {
         status.textContent = message;
         if (retryButton) retryButton.hidden = !retry;
@@ -94,6 +98,8 @@ document.addEventListener("DOMContentLoaded", () => {
     ));
 
     const collect = () => {
+        for (const node of textNodes) if (!node.isConnected) textNodes.delete(node);
+        for (const element of elements) if (!element.isConnected) elements.delete(element);
         const pending = new Map();
         if (translateTitle && originalTitle.trim()) pending.set(originalTitle.trim(), originalTitle.trim());
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -131,7 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
             body: JSON.stringify({ language, strings }),
         });
         const data = await response.json().catch(() => null);
-        if (!response.ok || !data || typeof data.translations !== "object") {
+        if (!response.ok || !data?.translations || typeof data.translations !== "object") {
             throw new Error(data?.error || "Translation is temporarily unavailable.");
         }
         Object.entries(data.translations).forEach(([source, value]) => {
@@ -150,17 +156,24 @@ document.addEventListener("DOMContentLoaded", () => {
             const flag = optionFlag(node, source);
             const translation = translationSource(node, source);
             const value = translated.get(`${selectedLanguage}\n${translation}`);
-            if (value) node.nodeValue = `${leading}${flag ? `${flag} ` : ""}${value}${trailing}`;
-            else node.nodeValue = source;
+            const nextValue = value
+                ? `${leading}${flag ? `${flag} ` : ""}${value}${trailing}`
+                : source;
+            // Writing an identical value still queues a characterData
+            // mutation, which would reschedule scans forever.
+            if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
         });
         elements.forEach((element) => {
             if (!element.isConnected || isPrivate(element)) return;
             ["alt", "title", "placeholder", "aria-label"].forEach((name) => {
                 if (!element.hasAttribute(name)) return;
                 const source = sourceAttribute(element, name);
+                if (typeof source !== "string") return;
                 const value = translated.get(`${selectedLanguage}\n${source.trim()}`);
-                if (value) element.setAttribute(name, value);
-                else element.setAttribute(name, source);
+                const nextValue = value || source;
+                if (element.getAttribute(name) !== nextValue) {
+                    element.setAttribute(name, nextValue);
+                }
             });
         });
     };
@@ -196,7 +209,12 @@ document.addEventListener("DOMContentLoaded", () => {
             setLanguageStatus(`${completionMessage}${fallbackNote}`);
         } catch (error) {
             document.documentElement.lang = "en";
-            setLanguageStatus(error.message || "Translation is temporarily unavailable.", true);
+            setLanguageStatus(
+                error instanceof Error && error.message
+                    ? error.message
+                    : "Translation is temporarily unavailable.",
+                true
+            );
         } finally {
             requestInProgress = false;
             if (rescanNeeded) {

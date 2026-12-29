@@ -21,6 +21,23 @@
   const pledgeLength = document.querySelector("#pledge-length");
   const pledgeList = document.querySelector("#pledge-list");
   const statusMessage = document.querySelector("#demo-status");
+  const metricBottles = document.querySelector("#metric-bottles");
+  const metricPledges = document.querySelector("#metric-pledges");
+  const metricVotes = document.querySelector("#metric-votes");
+  const resetButton = document.querySelector("#reset-demo");
+
+  // The demo is optional page furniture: if any required hook is absent
+  // (partial template, CMS preview), leave the page untouched instead of
+  // throwing and breaking unrelated scripts.
+  const requiredElements = [
+    bottleForm, bottleFields, bottleSelect, registeredBottles, bottleCountLabel,
+    pledgeForm, pledgeFields, pledgeLocked, pledgeBottleSelect, pledgeText,
+    impactPlan, pledgeLength, pledgeList, statusMessage, metricBottles,
+    metricPledges, metricVotes, resetButton,
+  ];
+  if (requiredElements.some((element) => !element)) {
+    return;
+  }
 
   const demoIds = new Set(["RG-DEMO-001", "RG-DEMO-002", "RG-DEMO-003"]);
   const reviewers = ["Demo reviewer 1", "Demo reviewer 2", "Demo reviewer 3"];
@@ -31,10 +48,21 @@
     other: "Other",
   };
 
+  /**
+   * Announce a demo state change in the live status region.
+   * @param {string} message - Human-readable status text.
+   */
   function setStatus(message) {
     statusMessage.textContent = message;
   }
 
+  /**
+   * Create an element with text-only content (never parsed as HTML).
+   * @param {string} tag - Element tag name.
+   * @param {string} [className] - Class attribute value.
+   * @param {string} [content] - Text content.
+   * @returns {HTMLElement} The new element.
+   */
   function makeElement(tag, className, content) {
     const element = document.createElement(tag);
     if (className) {
@@ -47,9 +75,9 @@
   }
 
   function updateMetrics() {
-    document.querySelector("#metric-bottles").textContent = String(demo.bottles.length);
-    document.querySelector("#metric-pledges").textContent = String(demo.pledges.length);
-    document.querySelector("#metric-votes").textContent = String(
+    metricBottles.textContent = String(demo.bottles.length);
+    metricPledges.textContent = String(demo.pledges.length);
+    metricVotes.textContent = String(
       demo.pledges.reduce((total, pledge) => total + pledge.votes.length, 0)
     );
     bottleCountLabel.textContent = String(demo.bottles.length);
@@ -63,13 +91,16 @@
     if (demo.bottles.length === 0) {
       registeredBottles.append(makeElement("li", "empty-row", "No sample bottles registered yet."));
     } else {
-      demo.bottles.forEach((bottleId) => {
+      const fragment = document.createDocumentFragment();
+      for (const bottleId of demo.bottles) {
         const row = makeElement("li");
-        const id = makeElement("code", "", bottleId);
-        const label = makeElement("span", "", "Registered in this demo");
-        row.append(id, label);
-        registeredBottles.append(row);
-      });
+        row.append(
+          makeElement("code", "", bottleId),
+          makeElement("span", "", "Registered in this demo")
+        );
+        fragment.append(row);
+      }
+      registeredBottles.append(fragment);
     }
 
     Array.from(bottleSelect.options).forEach((option) => {
@@ -78,13 +109,13 @@
       }
     });
 
-    pledgeBottleSelect.replaceChildren();
-    demo.bottles.forEach((bottleId) => {
+    const options = demo.bottles.map((bottleId) => {
       const option = document.createElement("option");
       option.value = bottleId;
       option.textContent = bottleId;
-      pledgeBottleSelect.append(option);
+      return option;
     });
+    pledgeBottleSelect.replaceChildren(...options);
 
     pledgeLocked.hidden = demo.bottles.length > 0;
     pledgeForm.hidden = demo.bottles.length === 0;
@@ -150,8 +181,10 @@
       rejectButton.type = "button";
       approveButton.disabled = status.closed;
       rejectButton.disabled = status.closed;
-      approveButton.addEventListener("click", () => castDemoVote(pledge.id, true));
-      rejectButton.addEventListener("click", () => castDemoVote(pledge.id, false));
+      approveButton.dataset.demoVote = "approve";
+      rejectButton.dataset.demoVote = "reject";
+      approveButton.dataset.pledgeId = String(pledge.id);
+      rejectButton.dataset.pledgeId = String(pledge.id);
       actions.append(approveButton, rejectButton, limit);
 
       card.append(details, actions);
@@ -173,6 +206,16 @@
     renderPledges();
     setStatus(`${reviewer} cast a simulated ${approval ? "approval" : "rejection"}. Status: ${state.label.toLowerCase()}.`);
   }
+
+  // One delegated listener survives pledge re-renders; no per-card
+  // listeners to leak or rebind.
+  pledgeList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-demo-vote]");
+    if (!button || button.disabled) {
+      return;
+    }
+    castDemoVote(Number(button.dataset.pledgeId), button.dataset.demoVote === "approve");
+  });
 
   bottleForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -196,7 +239,7 @@
   pledgeForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(pledgeForm);
-    const bottleId = String(formData.get("bottleId"));
+    const bottleId = String(formData.get("bottleId") ?? "");
 
     if (!demo.bottles.includes(bottleId)) {
       setStatus("Register a sample bottle before adding a pledge.");
@@ -220,7 +263,7 @@
       impactPlan.focus();
       return;
     }
-    if (!Object.prototype.hasOwnProperty.call(impactLabels, impactType)) {
+    if (!Object.hasOwn(impactLabels, impactType)) {
       setStatus("Choose a valid focus area.");
       return;
     }
@@ -242,7 +285,7 @@
     setStatus("Pledge added to this page's memory. It was not submitted to a real review service.");
   });
 
-  document.querySelector("#reset-demo").addEventListener("click", () => {
+  resetButton.addEventListener("click", () => {
     demo.bottles = [];
     demo.pledges = [];
     demo.nextPledgeNumber = 1;

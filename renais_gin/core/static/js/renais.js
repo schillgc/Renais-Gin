@@ -5,6 +5,9 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
+        if (textarea.nextElementSibling?.classList.contains("character-counter")) {
+            return;
+        }
         const counter = document.createElement("div");
         counter.className = "form-text text-end character-counter";
         textarea.insertAdjacentElement("afterend", counter);
@@ -66,7 +69,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const csrfToken = pledgeForm.querySelector('[name="csrfmiddlewaretoken"]')?.value;
         const pledgeText = pledgeForm.querySelector('[name="pledge_text"]')?.value ?? "";
         const impactPlan = pledgeForm.querySelector('[name="impact_plan"]')?.value ?? "";
-        if (!csrfToken) {
+        if (!csrfToken || !coach.dataset.endpoint) {
             feedback.textContent = "Unable to start a secure request. Reload the page and try again.";
             return;
         }
@@ -105,11 +108,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             feedback.textContent = data.feedback;
         } catch (error) {
-            feedback.textContent = error.name === "AbortError"
+            feedback.textContent = error?.name === "AbortError"
                 ? "The request timed out. Try again later."
-                : error.message === "Failed to fetch"
-                    ? "AI feedback is temporarily unavailable."
-                    : error.message || "AI feedback is temporarily unavailable.";
+                : error?.message && error.message !== "Failed to fetch"
+                    ? error.message
+                    : "AI feedback is temporarily unavailable.";
         } finally {
             window.clearTimeout(timeout);
             consentCheckbox.checked = false;
@@ -119,6 +122,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
+/**
+ * Cap a tasting flight at three bottles and summarize the selection.
+ * @param {HTMLElement} builder - Root element carrying the data hooks.
+ */
 function initializeGinFlightBuilder(builder) {
     const choices = Array.from(builder.querySelectorAll("[data-gin-flight-choice]"));
     const result = builder.querySelector("[data-gin-flight-result]");
@@ -138,9 +145,15 @@ function initializeGinFlightBuilder(builder) {
         result.textContent = `Your flight: ${selected.map((choice) => `${choice.value} (${choice.dataset.style})`).join(" · ")}`;
     };
 
-    choices.forEach((choice) => choice.addEventListener("change", () => update(choice)));
+    builder.addEventListener("change", (event) => {
+        if (event.target.matches("[data-gin-flight-choice]")) update(event.target);
+    });
 }
 
+/**
+ * Show per-market alcohol purchase guidance, persisted locally.
+ * @param {HTMLElement} guide - Root element carrying the data hooks.
+ */
 function initializeGinMarketGuide(guide) {
     const select = guide.querySelector("[data-gin-market-select]");
     const detail = guide.querySelector("[data-gin-market-detail]");
@@ -170,6 +183,10 @@ function initializeGinMarketGuide(guide) {
     });
 }
 
+/**
+ * Region picker + upcoming-holiday banner/gallery.
+ * @param {HTMLElement} hero - Root element carrying the data hooks.
+ */
 function initializeHolidayExperience(hero) {
     const regionSelect = hero.querySelector("#holiday-region-select");
     const banner = hero.querySelector("#holiday-banner");
@@ -205,9 +222,16 @@ function initializeHolidayExperience(hero) {
             ...Array.from(code, (letter) => 127397 + letter.charCodeAt(0))
         );
     };
+    const safeRegionName = (code) => {
+        try {
+            return regionNames?.of(code);
+        } catch {
+            return undefined;
+        }
+    };
     regionOptions.forEach((option) => {
         const localizedName = regionNameOverrides[option.value]
-            || regionNames?.of(option.value);
+            || safeRegionName(option.value);
         if (localizedName && localizedName.toUpperCase() !== option.value) {
             option.textContent = `${countryFlag(option.value)} ${localizedName}`;
         } else {
@@ -219,7 +243,7 @@ function initializeHolidayExperience(hero) {
         regionCollator.compare(first.textContent, second.textContent)
         || first.value.localeCompare(second.value)
     );
-    regionSelect.replaceChildren(placeholderOption, ...regionOptions);
+    regionSelect.replaceChildren(...[placeholderOption, ...regionOptions].filter(Boolean));
 
     const getRegion = (value) => {
         let code = typeof value === "string" ? value.toUpperCase() : "";
@@ -280,9 +304,12 @@ function initializeHolidayExperience(hero) {
             const endpoint = new URL(hero.dataset.holidayEndpoint, window.location.origin);
             endpoint.searchParams.set("country", countryCode);
             endpoint.searchParams.set("today", localDate);
-            const response = await fetch(endpoint, { credentials: "same-origin" });
-            const data = await response.json();
-            if (!response.ok || !Array.isArray(data.holidays)) {
+            const response = await fetch(endpoint, {
+                credentials: "same-origin",
+                signal: AbortSignal.timeout?.(15_000),
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !Array.isArray(data?.holidays)) {
                 throw new Error("Holiday information is unavailable.");
             }
             if (requestId !== activeRequest) {
@@ -298,7 +325,7 @@ function initializeHolidayExperience(hero) {
             }
             const regionName = typeof data.country_name === "string"
                 ? data.country_name
-                : regionNames?.of(countryCode) || countryCode;
+                : safeRegionName(countryCode) || countryCode;
             const imageGenerationAvailable = data.image_generation_available === true;
             if (firstHoliday) {
                 const holidayDate = new Date(`${firstHoliday.date}T12:00:00`);
@@ -314,6 +341,7 @@ function initializeHolidayExperience(hero) {
                 const imageTasks = [];
                 data.holidays.forEach((holiday, index) => {
                     if (
+                        !holiday ||
                         typeof holiday.name !== "string"
                         || typeof holiday.date !== "string"
                         || !/^\d{4}-\d{2}-\d{2}$/.test(holiday.date)
@@ -457,6 +485,10 @@ function initializeHolidayExperience(hero) {
     }
 }
 
+/**
+ * Fetch and render the goodwill news digest for the selected region.
+ * @param {HTMLElement} feed - Root element carrying the data hooks.
+ */
 function initializeGoodwillFeed(feed) {
     const container = feed.querySelector("[data-goodwill-prompts]");
     const updated = feed.querySelector("[data-goodwill-updated]");
@@ -469,23 +501,27 @@ function initializeGoodwillFeed(feed) {
         const currentRequest = ++requestId;
         feed.setAttribute("aria-busy", "true");
         updated.textContent = "Finding recent stories…";
-        const endpoint = new URL(feed.dataset.endpoint, window.location.origin);
-        if (/^[A-Z]{2}$/.test(countryCode)) {
-            endpoint.searchParams.set("country", countryCode);
-        }
         try {
+            if (!feed.dataset.endpoint) throw new Error("The news digest is unavailable.");
+            const endpoint = new URL(feed.dataset.endpoint, window.location.origin);
+            if (/^[A-Z]{2}$/.test(countryCode)) {
+                endpoint.searchParams.set("country", countryCode);
+            }
             const response = await fetch(endpoint, {
                 credentials: "same-origin",
                 headers: { Accept: "application/json" },
+                signal: AbortSignal.timeout?.(15_000),
             });
-            const data = await response.json();
-            if (!response.ok || !Array.isArray(data.prompts)) {
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !Array.isArray(data?.prompts)) {
                 throw new Error("The news digest is unavailable.");
             }
             if (currentRequest !== requestId) return;
             container.replaceChildren();
+            const fragment = document.createDocumentFragment();
             let storyCount = 0;
             data.prompts.forEach((prompt) => {
+                if (!prompt || typeof prompt !== "object") return;
                 const card = document.createElement("article");
                 card.className = "goodwill-prompt";
                 const title = document.createElement("h3");
@@ -500,7 +536,7 @@ function initializeGoodwillFeed(feed) {
                     const list = document.createElement("ul");
                     list.className = "goodwill-stories";
                     stories.forEach((story) => {
-                        if (typeof story.title !== "string" || typeof story.url !== "string") return;
+                        if (!story || typeof story.title !== "string" || typeof story.url !== "string") return;
                         let storyUrl;
                         try {
                             storyUrl = new URL(story.url);
@@ -523,8 +559,9 @@ function initializeGoodwillFeed(feed) {
                     });
                     if (list.childElementCount) card.append(list);
                 }
-                container.append(card);
+                fragment.append(card);
             });
+            container.append(fragment);
             if (data.feed_available !== true) {
                 container.textContent = "The news source is temporarily unavailable. Your reflection prompts are still ready; check back shortly for headlines.";
             } else if (!storyCount) {
@@ -554,6 +591,14 @@ function initializeGoodwillFeed(feed) {
     });
 }
 
+/**
+ * Poll for generated holiday artwork until ready or timed out.
+ * @param {HTMLElement} hero - Holiday section root (endpoint/CSRF hooks).
+ * @param {string} countryCode - ISO region code.
+ * @param {string} today - Local date, YYYY-MM-DD.
+ * @param {string} holidayDate - Holiday date, YYYY-MM-DD.
+ * @returns {Promise<string>} Same-origin artwork URL.
+ */
 async function requestHolidayImage(hero, countryCode, today, holidayDate) {
     const endpoint = new URL(
         hero.dataset.holidayImageEndpoint,
