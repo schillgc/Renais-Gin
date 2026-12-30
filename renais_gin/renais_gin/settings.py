@@ -56,6 +56,34 @@ if len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5:
         "DJANGO_SECRET_KEY must be at least 50 characters and contain at least 5 distinct characters."
     )
 
+def _parse_secret_key_fallbacks(raw):
+    """Parse DJANGO_SECRET_KEY_FALLBACKS (comma-separated, oldest last).
+
+    Fallbacks let Django verify data signed with a previous key during a
+    planned rotation (Django >= 4.1 SECRET_KEY_FALLBACKS), so existing
+    sessions/tokens survive until they expire. A key that was exposed
+    publicly is compromised and must never be listed here: anyone who read
+    it could forge signed data. Rotate a compromised key by replacing
+    DJANGO_SECRET_KEY outright and accepting that old sessions end.
+    """
+    fallbacks = []
+    for candidate in (raw or "").split(","):
+        candidate = candidate.strip()
+        if not candidate or candidate == SECRET_KEY or candidate in fallbacks:
+            continue
+        if len(candidate) < 50 or len(set(candidate)) < 5:
+            raise ImproperlyConfigured(
+                "Each DJANGO_SECRET_KEY_FALLBACKS entry must be at least 50 "
+                "characters and contain at least 5 distinct characters."
+            )
+        fallbacks.append(candidate)
+    return fallbacks
+
+
+SECRET_KEY_FALLBACKS = _parse_secret_key_fallbacks(
+    os.environ.get("DJANGO_SECRET_KEY_FALLBACKS")
+)
+
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = [
     host.strip()
