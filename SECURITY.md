@@ -19,6 +19,7 @@ The Django application requires a non-empty `DJANGO_SECRET_KEY` of at least 50 c
 | Variable | Requirement |
 |---|---|
 | `DJANGO_SECRET_KEY` | Required; 50+ characters and 5+ distinct characters. Generate a unique key per environment and rotate it if exposed. |
+| `DJANGO_SECRET_KEY_FALLBACKS` | Optional comma-separated previous keys (each 50+ characters, 5+ distinct) used only to verify data signed before a planned rotation. Never list a publicly exposed/compromised key. Remove entries once old sessions/tokens have expired. |
 | `DJANGO_DEBUG` | Defaults to `false`; accepted values are `true`/`false`, `yes`/`no`, `on`/`off`, and `1`/`0`. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames; explicitly set production hosts. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Optional comma-separated trusted origins for deployments that need them. |
@@ -41,6 +42,13 @@ The root `.env.example` contains placeholders, not usable secrets. The app reads
 ## Historical credential exposure
 
 A historical default-branch settings file contained a hard-coded Django signing key. Treat it as compromised: rotate it in every environment where it may have been used. Removing a secret from the current tree—or rewriting Git history—does not revoke it. Repository history may still contain prior copies.
+
+### Rotating the signing key (issue #11 runbook)
+
+1. Generate a fresh key (command above). Never reuse the historical key.
+2. In the host's secret manager (e.g. Render → service → Environment), set `DJANGO_SECRET_KEY` to the fresh key. Do **not** put the historical/compromised key in `DJANGO_SECRET_KEY_FALLBACKS` — a fallback stays valid for verification, so anyone who read the public history could still forge signed data. Sessions/tokens signed with the compromised key ending (users sign in again) is the intended security outcome.
+3. Redeploy and verify the health-check route and a fresh sign-in.
+4. For a future *planned* rotation where the old key was never exposed: move the old key to `DJANGO_SECRET_KEY_FALLBACKS`, set the new `DJANGO_SECRET_KEY`, redeploy, then delete the fallback after the longest session/token lifetime has passed.
 
 ## Application and data boundaries
 

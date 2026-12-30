@@ -81,6 +81,31 @@ class SettingsSecurityContractTests(TestCase):
                         "DJANGO_ALLOWED_HOSTS": "localhost",
                     })
 
+    def test_secret_key_fallbacks_default_to_empty(self):
+        settings = self.load_settings({
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_ALLOWED_HOSTS": "app.example.test",
+        })
+        self.assertEqual(settings.SECRET_KEY_FALLBACKS, [])
+
+    def test_secret_key_fallbacks_parse_validate_and_dedupe(self):
+        previous = secrets.token_urlsafe(64)
+        older = secrets.token_urlsafe(64)
+        settings = self.load_settings({
+            "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+            "DJANGO_SECRET_KEY_FALLBACKS": f" {previous} ,{older},{previous},{TEST_SECRET_KEY},",
+            "DJANGO_ALLOWED_HOSTS": "app.example.test",
+        })
+        self.assertEqual(settings.SECRET_KEY_FALLBACKS, [previous, older])
+
+    def test_weak_secret_key_fallback_fails_closed(self):
+        with self.assertRaisesRegex(ImproperlyConfigured, "DJANGO_SECRET_KEY_FALLBACKS"):
+            self.load_settings({
+                "DJANGO_SECRET_KEY": TEST_SECRET_KEY,
+                "DJANGO_SECRET_KEY_FALLBACKS": "x" * 80,
+                "DJANGO_ALLOWED_HOSTS": "app.example.test",
+            })
+
     def test_debug_defaults_to_false_and_production_hosts_are_required(self):
         with self.assertRaises(ImproperlyConfigured):
             self.load_settings({"DJANGO_SECRET_KEY": TEST_SECRET_KEY})

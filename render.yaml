@@ -16,6 +16,9 @@ services:
         value: "false"
       - key: DJANGO_SECRET_KEY
         sync: false
+      # Planned-rotation fallbacks only; never a publicly exposed key.
+      - key: DJANGO_SECRET_KEY_FALLBACKS
+        sync: false
       - key: DJANGO_ALLOWED_HOSTS
         value: renais-gin-alexa-oauth.onrender.com
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
